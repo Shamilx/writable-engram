@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
+
+# Model weights & HuggingFace caches
+*.pt
+*.pth
+*.bin
+*.safetensors
+.hf_cache/
+hf_cache/
+models--*/
