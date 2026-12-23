@@ -7,7 +7,8 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Model weights & HuggingFace caches
+# Model weights, datasets & HuggingFace caches
+data/
 *.pt
 *.pth
 *.bin

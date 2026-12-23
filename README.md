@@ -1,84 +1,93 @@
 # Writable Engram: Zero-Forgetting O(1) Conditional Memory and Zero-Shot Multi-Hop Reasoning in Frozen Transformers
 
-**Status:** `Preprint v1.1 (Work in Progress — Private Research Repo)`  
+**Status:** `Preprint v2.0 (cs.CL / cs.LG — Private Research Repo)`  
 **Author:** Shamil Shamiyev  
-**Paper:** [`paper/Writable Engram Research Paper.pdf`](paper/Writable%20Engram%20Research%20Paper.pdf)
+**Paper:** [`paper/writable_engram_v2.tex`](paper/writable_engram_v2.tex) (v1.1 PDF: [`paper/Writable Engram Research Paper.pdf`](paper/Writable%20Engram%20Research%20Paper.pdf))
 
 ---
 
 ## Overview
 
-**Writable Engram** decouples parametric reasoning from factual storage by keeping the Transformer backbone **100% frozen** and writing new entity-relation facts into an external, CPU-resident $O(1)$ multi-head n-gram hash table at test time.
+**Writable Engram** decouples parametric reasoning from factual storage by keeping the Transformer backbone **100% frozen** and writing new entity-relation facts into a RAM-resident $O(1)$ multi-head hash table.
 
-Key architectural mechanisms validated in this repository:
-1. **Zero-Forgetting Conditional Memory:** Only the hash table rows triggered by new entities are updated via sparse gradient masking; non-colliding weights remain untouched (`0.0%` forgetting).
-2. **Strict Memory-Logic Separation:** In synthetic multi-hop reasoning, the Transformer operates over `GENERIC_ENTITY` placeholders while entity identity is injected exclusively through the Engram residual stream, enabling zero-shot composition (`A -> B` written at test time composes with pretrained `B -> C` rules).
-3. **Relation-Aware Keying (`entity::relation`):** Keying the 4-head hash table by `(entity, relation)` prevents multi-attribute interference when conflicting facts (e.g., `country` vs. `language`) are written for the same entity.
-4. **Latent Space Alignment:** Aligning injected Engram vectors to the frozen LLM's internal concept states at an intermediate layer (`hook_layer = 3`) mitigates next-token logit over-steering observed in naive LM-only writes.
+Key mechanisms:
+1. **Zero-Forgetting Conditional Memory:** Only the hash buckets triggered by new facts are updated via localized 48-step writes; non-colliding weights experience `0.0%` forgetting.
+2. **Relation-Aware Keying (`entity::relation`):** Isolates orthogonal attributes (e.g., `country` vs. `language`) into independent hash slots, eliminating multi-attribute interference.
+3. **Position-0 Attention-Sink Avoidance:** Extracts target concept latents at position $> 0$ (e.g., `"The country is France"`, norm `38.02–41.79`) to avoid Qwen2.5-3B's position-0 outlier (`~3720.07`).
+4. **Post-Injection Residual Alignment (`h_post`):** Aligns `h_post = h + clamp(e(k))` at early-to-mid depth (`Layer 12/36` in `Qwen2.5-3B`) with cosine + MSE + full multi-token LM supervision.
 
 ---
 
 ## Key Experimental Results
 
 ### Table 1: Synthetic Zero-Shot Multi-Hop (`experiments/exp2_synthetic_multihop.py`)
+400 Old entities, 50 New entities (written ONLY as `A_new -> B`), 50 `B -> C` rules (`12.6s`, CPU `float32`):
 
-Evaluated on 400 Old entities, 50 New entities (trained ONLY on `A_new -> B`), and 50 `B -> C` rules (`12.6s` on CPU, `torch.float32`):
-
-| Method | Old Direct (400) | Old Multi-Hop (400) | New Direct (50) | New 0-Shot Multi-Hop (50) | Hash Collision |
+| Method | Old Direct (400) | Old Multi-Hop (400) | New Direct (50) | New 0-Shot Multi-Hop (50) | Collision |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Base Model** | 100.0% | 100.0% | 2.0% | 4.0% | - |
-| **Standard Fine-Tune** | 22.2% | 16.8% | 54.0% | 6.0% | N/A |
+| Base Model | 100.0% | 100.0% | 2.0% | 4.0% | - |
+| Standard Fine-Tune | 22.2% | 16.8% | 54.0% | 6.0% | N/A |
 | **Writable Engram** | **100.0%** | **100.0%** | **100.0%** | **88.0%** | **0.00%** |
 
-### Table 2: Frozen `Qwen/Qwen2.5-0.5B` Ablation Study (`v1 -> v2 -> v3`)
+### Table 2: Frozen Qwen2.5 Ablation (`exp3` 0.5B CPU -> `exp4` 3B RTX 4070 `bfloat16`)
 
-5 fictional agents (`Zorvax`, `Kelnor`, `Vexil`, `Tralon`, `Mirek`) mapped to countries (`B`) and capitals (`C`) with strict zero-shot isolation (no `"capital"` or capital city tokens during write):
+| Variant | Layer | Dir Seen | Dir Unseen | Conflict Lang | 0-Shot Multi-Hop | Old Retention |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Frozen Base (`0.5B`) | - | 0/5 | 0/5 | 0/5 | 0/5 | 4/5 |
+| v1 (`0.5B`, no clamp) | 4/24 | 5/5 | 5/5 | - | 1/5 | 4/5 |
+| v2 (`0.5B`, `0.6x` clamp) | 1/24 | 5/5 | 5/5 | - | 1/5 | 4/5 |
+| v3 (`0.5B`, Latent + `rel`) | 3/24 | 5/5 | 1/5 | **5/5** | 2/5 | 4/5 |
+| **Exp 4 (`3B`, Latent + `rel`)** | **12/36** | **5/5** | 3/5 | **5/5** | **5/5 (100%)** | **5/5 (100%)** |
 
-| Variant | Hook Layer | Direct Seen | Direct Unseen | Conflict Language | 0-Shot Multi-Hop | Old Retention | Primary Diagnosis |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Frozen Base LLM** | - | 0/5 | 0/5 | 0/5 | 0/5 | 4/5 | Baseline (no entity knowledge) |
-| **v1 (`exp3_qwen_v1_baseline.py`)** | 4 | 5/5 | 5/5 | - | 1/5 | 4/5 | Residual Over-Steering / Bridge Leakage (4/5 echoed country) |
-| **v2 (`exp3_qwen_v2_norm_clamping.py`)** | 1 | 5/5 | 5/5 | - | 1/5 | 4/5 | Signal Collapse / attenuation under `0.6 * base_norm` at subword layer |
-| **v3 (`exp3_qwen_v3_latent_relation.py`)** | 3 | 5/5 | 1/5 | **5/5** | **2/5** | 4/5 | Zero attribute interference; clean bridge activation confirms 0.5B capacity bottleneck |
+### Table 3: Official MQuAKE-CF-3k Benchmark (`experiments/exp5_qwen3b_mquake.py`, N=50)
+Frozen `Qwen/Qwen2.5-3B` (`bfloat16`, `Layer 12/36`, `WRITE_STEPS=48`, `LR=0.25`, `495.24s` total):
+
+| Metric | Score | Percentage |
+| :--- | :---: | :---: |
+| Pre-Write Base Multi-Hop ($A \to C_{new}$) | 0/50 | 0.0% |
+| Post-Write Direct Edited ($A \to B_{new}$) | 48/50 | 96.0% |
+| **Post-Write Zero-Shot Multi-Hop ($A \to C_{new}$)** | **38/50** | **76.0%** |
+| Hop-2 Retention ($B_{new} \to C_{new}$) | 50/50 | 100.0% |
+| Unedited Locality Retention | 20/20 | 100.0% |
+| Hash Collision Rate / Avg Write Time | - | 0.50% / 4.92s |
+
+### Table 4: Dynamic In-Place Overwriting (`experiments/exp6_qwen3b_dynamic_overwrite.py`)
+*Status: Script ready; RTX 4070 CUDA verification pending (`[TBD]`).*
 
 ---
 
 ## Reproduction
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
 
-Run any experiment on CPU (`torch.float32`):
-
-```bash
-# Experiment 1: Synthetic Associative Recall PoC (~7s)
+# Synthetic PoC & Multi-Hop (CPU)
 python experiments/exp1_synthetic_poc.py
-
-# Experiment 2: Synthetic Zero-Shot Multi-Hop (~13s)
 python experiments/exp2_synthetic_multihop.py
 
-# Experiment 3 (v1): Frozen Qwen2.5-0.5B Baseline Hook
+# Qwen2.5-0.5B Ablations (CPU)
 python experiments/exp3_qwen_v1_baseline.py
-
-# Experiment 3 (v2): Norm Clamping + Early Layer Hook
 python experiments/exp3_qwen_v2_norm_clamping.py
-
-# Experiment 3 (v3): Latent Alignment + Relation-Aware Keying
 python experiments/exp3_qwen_v3_latent_relation.py
+
+# Qwen2.5-3B Scale-Up, MQuAKE-CF (N=50), & Dynamic Overwrite (CUDA bfloat16)
+python experiments/exp4_qwen3b_v3_sanity.py
+python experiments/exp5_qwen3b_mquake.py
+python experiments/exp6_qwen3b_dynamic_overwrite.py
 ```
 
 ---
 
-## Roadmap (Next Milestones)
+## Citation
 
-- Scale the frozen LLM evaluation from `Qwen/Qwen2.5-0.5B` to `Qwen/Qwen2.5-3B` and `Qwen/Qwen2.5-7B` to isolate model capacity vs. latent alignment effects on multi-hop execution.
-- Benchmark scale-up to 1,000+ concurrent entities in CPU RAM with collision analysis and quantized table storage.
-- Automate relation routing via lightweight learned classifiers instead of keyword heuristics.
-
----
+```bibtex
+@article{shamiyev2026writableengram,
+  title={Writable Engram: Zero-Forgetting O(1) Conditional Memory and Zero-Shot Multi-Hop Reasoning in Frozen Transformers},
+  author={Shamiyev, Shamil},
+  journal={arXiv preprint (Preprint v2.0)},
+  year={2026}
+}
+```
 
 ## License
 
