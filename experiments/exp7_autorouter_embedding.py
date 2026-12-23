@@ -311,9 +311,24 @@ def main():
             )
             raw_ent = greedy_predict(ent_prompt, max_new_tokens=10).split("\n")[0].strip(" .\"'")
             pred_ent = next((s for s in stored_subjects if s.lower() == raw_ent.lower() or s.lower() in raw_ent.lower() or raw_ent.lower() in s.lower()), None)
+            target_ent = pred_ent or raw_ent
 
-            masked_q = re.sub(re.escape(pred_ent or raw_ent), "X", ex["mh_question"], flags=re.I) if (pred_ent or raw_ent) else ex["mh_question"]
-            q_emb = embedder.encode(masked_q, convert_to_tensor=True, normalize_embeddings=True)
+            rel_extract_prompt = (
+                f'Extract ONLY the short relation phrase directly connected to "{target_ent}" in the question (ignore the outer question).\n'
+                'Question: Who is the head of state of the country where Lionel Messi is a citizen?\n'
+                'Entity: Lionel Messi\n'
+                'Relation phrase: X is a citizen of\n'
+                'Question: Which continent is the birthplace of Oscar Wilde located in?\n'
+                'Entity: Oscar Wilde\n'
+                'Relation phrase: X was born in the city of\n'
+                f'Question: {ex["mh_question"]}\n'
+                f'Entity: {target_ent}\n'
+                'Relation phrase:'
+            )
+            raw_phrase = greedy_predict(rel_extract_prompt, max_new_tokens=14).split("\n")[0].strip(" .\"'")
+            if target_ent:
+                raw_phrase = re.sub(re.escape(target_ent), "X", raw_phrase, flags=re.I)
+            q_emb = embedder.encode(raw_phrase, convert_to_tensor=True, normalize_embeddings=True)
             best_idx = int(torch.matmul(rel_embs, q_emb).argmax().item())
             pred_rel = rel_ids[best_idx]
 
