@@ -1,0 +1,10 @@
+{
+  "method": "Hop-1 Clause Isolation + BAAI/bge-small-en-v1.5",
+  "num_candidate_relations": 37,
+  "oracle_multihop": "40/50 (80.0%)",
+  "stage1a_entity_acc": "48/50 (96.0%)",
+  "stage1b_embed_relation_acc": "30/50 (60.0%)",
+  "stage1_exact_key_acc": "30/50 (60.0%)",
+  "stage2_autorouted_end2end_multihop": "24/50 (48.0%)",
+  "collision_pct": 0.5
+}

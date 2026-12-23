@@ -84,14 +84,14 @@ Evaluated on frozen `Qwen/Qwen2.5-3B` (`float16`, Colab T4 GPU): overwriting `co
 | Random Vector | 0/5 | 0/5 | 0/5 | 10.1s |
 
 ### 6. 2-Stage End-to-End Auto-Router on MQuAKE-CF (`N=50`, Colab T4)
+Stage 1A entity extraction achieves **48/50 (96.0%)** across all auto-routed variants (37 candidate Wikidata P-codes):
 
-| Stage / Metric | Score | Percentage |
-| :--- | :---: | :---: |
-| Oracle Upper-Bound Multi-Hop | 40/50 | 80.0% |
-| Stage 1A: Frozen-LLM Entity Extraction | 48/50 | 96.0% |
-| Stage 1B: Zero-Shot Wikidata `P-code` Classification | 29/50 | 58.0% |
-| Stage 1 Combined: Exact `entity::relation` Key | 28/50 | 56.0% |
-| **Stage 2: End-to-End Auto-Routed Multi-Hop** | **23/50** | **46.0%** |
+| Router Variant | Stage 1B (Relation) | Exact `entity::rel` Key | Stage 2 (0-Shot Multi-Hop) |
+| :--- | :---: | :---: | :---: |
+| Full-Question `bge-small-en-v1.5` | 19/50 (38.0%) | 18/50 (36.0%) | 14/50 (28.0%) |
+| Zero-Shot LLM `P-code` Menu | 29/50 (58.0%) | 28/50 (56.0%) | 23/50 (46.0%) |
+| **Hop-1 Clause + `bge-small-en-v1.5`** | **30/50 (60.0%)** | **30/50 (60.0%)** | **24/50 (48.0%)** |
+| Oracle Upper-Bound (Colab T4) | 50/50 (100.0%) | 50/50 (100.0%) | 40/50 (80.0%) |
 
 ---
 

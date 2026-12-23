@@ -260,18 +260,18 @@ Random Vector & 0/5 & 0/5 & 0/5 & 10.1s \\
 
 \begin{table}[t]
 \centering
-\caption{2-Stage Auto-Router vs.\ Oracle Upper-Bound on MQuAKE-CF ($N=50$, Colab T4, $0.50\%$ collision).}
+\caption{2-Stage Auto-Router vs.\ Oracle Upper-Bound on MQuAKE-CF ($N=50$, Colab T4, $0.50\%$ collision; Stage 1A entity extraction $= 48/50$ ($96.0\%$) across all auto-routed variants).}
 \label{tab:autorouter}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lc@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-\textbf{Stage / Metric} & \textbf{Score} \\
+\textbf{Router Variant (37 P-codes)} & \textbf{Rel. Acc} & \textbf{Exact Key} & \textbf{0-Shot MH} \\
 \midrule
-Oracle Upper-Bound Multi-Hop & 40/50 (80.0\%) \\
-Stage 1A: Frozen-LLM Entity Extraction & 48/50 (96.0\%) \\
-Stage 1B: Zero-Shot Wikidata \texttt{P-code} Routing & 29/50 (58.0\%) \\
-Stage 1 Combined: Exact \texttt{entity::relation} Key & 28/50 (56.0\%) \\
-\textbf{Stage 2: End-to-End Auto-Routed Multi-Hop} & \textbf{23/50 (46.0\%)} \\
+Full-Question \texttt{bge-small-en-v1.5} & 19/50 (38.0\%) & 18/50 (36.0\%) & 14/50 (28.0\%) \\
+Zero-Shot LLM \texttt{P-code} Menu & 29/50 (58.0\%) & 28/50 (56.0\%) & 23/50 (46.0\%) \\
+\textbf{Hop-1 Clause + \texttt{bge-small-en-v1.5}} & \textbf{30/50 (60.0\%)} & \textbf{30/50 (60.0\%)} & \textbf{24/50 (48.0\%)} \\
+\midrule
+Oracle Upper-Bound (Colab T4) & 50/50 (100\%) & 50/50 (100\%) & 40/50 (80.0\%) \\
 \bottomrule
 \end{tabular}}
 \end{table}
