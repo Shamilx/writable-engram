@@ -1,0 +1,16 @@
+{
+  "model": "Qwen/Qwen2.5-3B",
+  "device": "Colab T4 GPU (cuda, float16)",
+  "hook_layer": 12,
+  "overwritten_direct": "3/3",
+  "overwritten_multihop": "3/3",
+  "stale_c1_bleed": "0/3",
+  "same_entity_untouched_lang": "3/3",
+  "untouched_entities": "2/2",
+  "old_world_retention": "5/5",
+  "instant_delete_erased": true,
+  "instant_delete_lang_intact": true,
+  "instant_delete_ms": 0.0861,
+  "avg_overwrite_sec": 12.29,
+  "collision_pct": 0.0
+}
