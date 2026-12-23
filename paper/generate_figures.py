@@ -255,10 +255,10 @@ def make_fig5_ablation_router():
     ax1.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
     ax1.set_axisbelow(True)
 
-    # Panel (b): 2-Stage Auto-Router on MQuAKE-CF (N=50)
-    stages = ["Entity\nExtract", "Wikidata\nRel ID", "Exact Key\nMatch", "Auto-Routed\n0-Shot MH", "Oracle\n0-Shot MH"]
-    vals_b = [96.0, 58.0, 56.0, 46.0, 80.0]
-    counts_b = ["48/50", "29/50", "28/50", "23/50", "40/50"]
+    # Panel (b): 2-Stage Auto-Router on MQuAKE-CF (N=50, Colab T4)
+    stages = ["Entity\nExtract", "Hop-1 +\nbge Rel", "Exact Key\nMatch", "Auto-Routed\n0-Shot MH", "T4 Oracle\n0-Shot MH"]
+    vals_b = [96.0, 60.0, 60.0, 48.0, 80.0]
+    counts_b = ["48/50", "30/50", "30/50", "24/50", "40/50"]
     cols_b = [TEAL, BRICK, BRICK, BLUE_LT, BLUE]
 
     bars2 = ax2.bar(stages, vals_b, width=0.56, color=cols_b, edgecolor="#222222", linewidth=0.7)
@@ -268,7 +268,7 @@ def make_fig5_ablation_router():
 
     ax2.set_ylim(0, 118)
     ax2.set_ylabel("Accuracy (%)", fontsize=8.6)
-    ax2.set_title("(b) 2-Stage Auto-Router vs. Oracle (MQuAKE N=50)", fontsize=9.0, fontweight="bold", pad=10)
+    ax2.set_title("(b) 2-Stage Auto-Router vs. T4 Oracle (MQuAKE N=50)", fontsize=8.9, fontweight="bold", pad=10)
     ax2.tick_params(axis="x", labelsize=7.4)
     ax2.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
     ax2.set_axisbelow(True)

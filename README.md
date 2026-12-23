@@ -45,8 +45,8 @@ Official companion repository for **"Writable Engram: Zero-Forgetting O(1) Condi
 | v3 (`0.5B`, Latent + `rel`) | 3/24 | 5/5 | 1/5 | **5/5** | 2/5 | 4/5 | 418.7s |
 | **Exp 4 (`3B`, Latent + `rel`)** | **12/36** | **5/5** | 3/5 | **5/5** | **5/5 (100%)** | **5/5 (100%)** | **44.04s** |
 
-### 3. Official MQuAKE-CF-3k (`experiments/exp5_qwen3b_mquake.py`, N=50)
-Evaluated on a **filtered, base-known 2-hop subset** ($N=50$ from 156 scanned candidates) + 20 unedited locality controls with explicit oracle `entity::relation` routing on frozen `Qwen/Qwen2.5-3B` (`bfloat16`, `Layer 12/36`, `495.24s` total):
+### 3. Official MQuAKE-CF-3k (`experiments/exp5_qwen3b_mquake.py`, N=50 — RTX 4070 Primary Run)
+Evaluated on a **filtered, base-known 2-hop subset** ($N=50$ from 156 scanned candidates) + 20 unedited locality controls with explicit oracle `entity::relation` routing on frozen `Qwen/Qwen2.5-3B` (`bfloat16`, `Layer 12/36`). Pure write time is `246.0s` (`4.92s/fact`); total wall-clock (`495.24s`) includes model loading, 156-candidate filtering, writes, and full post-write evaluation:
 
 | Metric | Score | Percentage |
 | :--- | :---: | :---: |
@@ -55,7 +55,8 @@ Evaluated on a **filtered, base-known 2-hop subset** ($N=50$ from 156 scanned ca
 | **Post-Write Zero-Shot Multi-Hop ($A \to C_{\text{new}}$)** | **38/50** | **76.0%** |
 | Hop-2 Retention ($B_{\text{new}} \to C_{\text{new}}$) | 50/50 | 100.0% |
 | Unedited Locality Retention | 20/20 | 100.0% |
-| Hash Collision Rate / Avg Write Time | — | 0.50% / 4.92s |
+| Hash Collision Rate | — | 0.50% |
+| Pure Write Time / Total Wall-Clock | — | 4.92s/fact (246s) / 495.24s |
 
 Failure breakdown (12/50 multi-hop failures): **Prior Override = 4**, **Granularity / Bridge Drift = 8**, **Other / Hallucination = 0** (Direct drifts: 2/50).
 
@@ -73,7 +74,7 @@ Evaluated on frozen `Qwen/Qwen2.5-3B` (`float16`, Colab T4 GPU): overwriting `co
 | Instant $O(1)$ Delete (`Tralon::country`) | **Erased in 0.0861 ms** | `Vietnamese` (`Tralon::language`) stayed intact |
 | Avg Overwrite Time / Collision Rate | **12.29s/fact / 0.00%** | Measured on Colab T4 (`bfloat16`) |
 
-### 5. 5-Variant Component Ablation (`Qwen2.5-3B`, Colab T4, `Layer 12/36`)
+### 5. Mechanistic 5-Variant Ablation (`Qwen2.5-3B`, Colab T4, `Layer 12/36`, `N=5` Diagnostic)
 
 | Variant | Dir Country | Conflict Lang | 0-Shot Multi-Hop | Time |
 | :--- | :---: | :---: | :---: | :---: |
@@ -83,8 +84,8 @@ Evaluated on frozen `Qwen/Qwen2.5-3B` (`float16`, Colab T4 GPU): overwriting `co
 | No LM Loss | 1/5 | 3/5 | 3/5 | 96.8s |
 | Random Vector | 0/5 | 0/5 | 0/5 | 10.1s |
 
-### 6. 2-Stage End-to-End Auto-Router on MQuAKE-CF (`N=50`, Colab T4)
-Stage 1A entity extraction achieves **48/50 (96.0%)** across all auto-routed variants (37 candidate Wikidata P-codes):
+### 6. 2-Stage End-to-End Auto-Router on MQuAKE-CF (`N=50`, Colab T4 Session)
+*Note: Re-executed on a Colab Tesla T4 (`40/50 = 80.0%` oracle vs. `38/50 = 76.0%` on the RTX 4070 primary run due to CUDA kernel / `bfloat16` accumulation variance across 48-step writes).* Stage 1A entity extraction achieves **48/50 (96.0%)** across all auto-routed variants (37 candidate Wikidata P-codes):
 
 | Router Variant | Stage 1B (Relation) | Exact `entity::rel` Key | Stage 2 (0-Shot Multi-Hop) |
 | :--- | :---: | :---: | :---: |
