@@ -1,6 +1,7 @@
 # Writable Engram: Zero-Forgetting O(1) Conditional Memory and Zero-Shot Multi-Hop Reasoning in Frozen Transformers
 
 [![Preprint](https://img.shields.io/badge/arXiv-Preprint%20v3.0-b31b1b.svg)](paper/writable_engram_v3.pdf)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25570355.svg)](https://doi.org/10.5281/zenodo.25570355)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-blue.svg)](requirements.txt)
 
@@ -171,8 +172,10 @@ python experiments/exp6_qwen3b_dynamic_overwrite.py
 @article{shamiyev2026writableengram,
   title={Writable Engram: Zero-Forgetting O(1) Conditional Memory and Zero-Shot Multi-Hop Reasoning in Frozen Transformers},
   author={Shamiyev, Shamil},
-  journal={arXiv preprint (Preprint v3.0)},
-  year={2026}
+  journal={Zenodo Preprint v3.0},
+  year={2026},
+  doi={10.5281/zenodo.25570355},
+  url={https://doi.org/10.5281/zenodo.25570355}
 }
 ```
 
