@@ -36,9 +36,9 @@ Parametric Transformers entangle factual associations with syntactic and logical
 
 \begin{table*}[t]
 \centering
-\small
 \caption{Architectural comparison across memory and model-editing paradigms. Writable Engram pairs $O(1)$ parameter-space lookup with localized constant-memory writes while keeping the Transformer backbone $100\%$ frozen.}
 \label{tab:related}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Method} & \textbf{Backbone} & \textbf{Lookup} & \textbf{Write Mechanism} & \textbf{0\% Forgetting} \\
@@ -50,7 +50,7 @@ ROME / MEMIT / GRACE~\cite{meng2022rome,meng2023memit,hartvigsen2023grace} & Par
 External RAG & Frozen & $O(\log N)$ ANN & Append to Vector DB & Yes (context cost) \\
 \textbf{Writable Engram (Ours)} & \textbf{100\% Frozen (Unmodified)} & \textbf{$O(1)$ Hash} & \textbf{Localized 48-Step Write} & \textbf{Yes (0.0\% outside collision)} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 \paragraph{Comparison with DeepSeek Engram and EngramEdit.}
@@ -79,7 +79,7 @@ In \texttt{Qwen2.5-3B}, probing single-token prompts (e.g., \texttt{" France"}) 
 \subsection{Post-Injection Residual Alignment}
 At a designated early-to-mid layer $l$ ($l = 12/36$ in \texttt{Qwen2.5-3B}), a forward hook injects a norm-clamped Engram vector at the entity's final subword position $p$:
 \begin{equation}
-\mathbf{h}_{\text{post}} = \mathbf{h}^{(l)}_p + \text{clamp}\!\left(\mathbf{e}(k),\; \tau \|\mathbf{h}^{(l)}_p\|_2\right), \quad \tau = 1.0.
+\mathbf{h}_{\text{post}} = \mathbf{h}^{(l)}_p + \operatorname{clamp}\!\left(\mathbf{e}(k),\, \tau \|\mathbf{h}^{(l)}_p\|_2\right),\quad \tau=1.0.
 \end{equation}
 During a write, only the active leaf parameter $\mathbf{e}(k)$ is optimized for $48$ AdamW steps ($\text{lr}=0.25$) using:
 \begin{equation}
@@ -95,9 +95,9 @@ Table~\ref{tab:exp12} summarizes our synthetic experiments on CPU (\texttt{torch
 
 \begin{table}[t]
 \centering
-\small
 \caption{Synthetic benchmarks on CPU (\texttt{torch.float32}).}
 \label{tab:exp12}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Method} & \textbf{Old Dir} & \textbf{Old Hop} & \textbf{New Dir} & \textbf{New 0-Shot} \\
@@ -112,7 +112,7 @@ Base Model & 100.0\% & 100.0\% & 2.0\% & 4.0\% \\
 Standard Fine-Tune & 22.2\% & 16.8\% & 54.0\% & 6.0\% \\
 Writable Engram & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{88.0\%} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \subsection{Exp 3 \& Exp 4: Pretrained Qwen2.5-0.5B Ablation and 3B Scale-Up}
@@ -120,9 +120,9 @@ Table~\ref{tab:exp34} presents the ablation across frozen \texttt{Qwen2.5-0.5B} 
 
 \begin{table*}[t]
 \centering
-\small
 \caption{Frozen Qwen2.5 ablation (v1$\to$v3 on 0.5B CPU; Exp 4 on 3B RTX 4070 \texttt{bfloat16}).}
 \label{tab:exp34}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 \textbf{Variant (Model / Layer)} & \textbf{Dir Seen} & \textbf{Dir Unseen} & \textbf{Conflict Lang} & \textbf{0-Shot Multi-Hop} & \textbf{Old Ret.} & \textbf{Time} \\
@@ -134,7 +134,7 @@ v3 (\texttt{0.5B}, L3, Latent + \texttt{rel}) & 5/5 & 1/5 & \textbf{5/5} & 2/5 &
 \midrule
 \textbf{Exp 4 (\texttt{3B}, L12/36, Latent + \texttt{rel})} & \textbf{5/5} & 3/5 & \textbf{5/5} & \textbf{5/5 (100\%)} & \textbf{5/5 (100\%)} & \textbf{44.04s} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 \subsection{Exp 5: Official MQuAKE-CF-3k Benchmark ($N=50$)}
@@ -142,9 +142,9 @@ We evaluate Writable Engram on 50 counterfactual 2-hop edits from MQuAKE-CF-3k p
 
 \begin{table}[t]
 \centering
-\small
 \caption{Exp 5: MQuAKE-CF-3k ($N=50$, \texttt{Qwen2.5-3B}, $l=12/36$).}
 \label{tab:exp5}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lc@{}}
 \toprule
 \textbf{Metric} & \textbf{Score} \\
@@ -156,11 +156,11 @@ Hop-2 Retention ($B_{\text{new}} \to C_{\text{new}}$) & 50/50 (100.0\%) \\
 Unedited Locality Retention & 20/20 (100.0\%) \\
 Hash Collision Rate / Avg Write Time & 0.50\% / 4.92s \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \subsection{Exp 6: Dynamic In-Place Overwriting ($B_1 \to B_2$)}
-\texttt{experiments/exp6\_qwen3b\_dynamic\_overwrite.py} implements live dynamic overwriting of 3/5 agents (\texttt{Zorvax}: France$\to$Japan, \texttt{Kelnor}: Japan$\to$Germany, \texttt{Vexil}: Italy$\to$Spain) while leaving \texttt{Tralon}, \texttt{Mirek}, and all \texttt{language} keys untouched. \emph{[Status: Script ready; RTX 4070 CUDA verification pending --- TBD.]}
+The script \texttt{exp6\_qwen3b\_dynamic\_overwrite.py} implements live dynamic overwriting of $3/5$ agents (\texttt{Zorvax}: France$\to$Japan, \texttt{Kelnor}: Japan$\to$Germany, \texttt{Vexil}: Italy$\to$Spain) while leaving \texttt{Tralon}, \texttt{Mirek}, and all \texttt{language} keys untouched. \emph{[Status: Script ready; RTX 4070 CUDA verification pending --- TBD.]}
 
 \section{Mechanism Analysis}
 \label{sec:analysis}
