@@ -288,27 +288,6 @@ Our ablations isolate four governing factors behind zero-shot composition in fro
 \item \textbf{Model Capacity Threshold:} Moving from \texttt{0.5B} ($2/5$ multi-hop) to \texttt{3B} ($5/5$ multi-hop) shows that once the Engram vector aligns cleanly with $B_{\text{new}}$, zero-shot multi-hop reliability is governed by the strength of the frozen backbone's pretrained $B \to C$ circuit.
 \end{enumerate}
 
-\begin{table*}[t]
-\centering
-\caption{Hyperparameter and hardware configuration across Experiments 1--6.}
-\label{tab:hparams}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llcccccc@{}}
-\toprule
-\textbf{Exp} & \textbf{Model / Script} & \textbf{Hardware / Dtype} & \textbf{Hook Layer} & \textbf{Heads $\times$ Buckets} & \textbf{Steps / LR} & \textbf{Objective} \\
-\midrule
-1 & Tiny 2L (\texttt{exp1\_synthetic\_poc.py}) & CPU / \texttt{fp32} & Input (pos 2) & $4 \times 4096$ & 30 / 0.08 & CE \\
-2 & Tiny 2L (\texttt{exp2\_synthetic\_multihop.py}) & CPU / \texttt{fp32} & Input (pos 1) & $4 \times 8192$ & 80 / 0.10 & CE (Direct only) \\
-3 (v1) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v1}) & CPU / \texttt{fp32} & Layer 4/24 & $4 \times 8192$ & 80 / 0.05 & CE \\
-3 (v2) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v2}) & CPU / \texttt{fp32} & Layer 1/24 & $4 \times 8192$ & 25 (ES) / 0.03 & CE + $0.6\times$ clamp \\
-3 (v3) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v3}) & CPU / \texttt{fp32} & Layer 3/24 & $4 \times 8192$ & 40 / 0.05 & $\cos + 0.05\text{MSE} + 0.15\text{LM}$ \\
-4 & \texttt{Qwen2.5-3B} (\texttt{exp4\_qwen3b\_v3\_sanity}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ \\
-5 & \texttt{Qwen2.5-3B} (\texttt{exp5\_qwen3b\_mquake}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ (all tok) \\
-6 & \texttt{Qwen2.5-3B} (\texttt{colab\_v2\_experiments.ipynb}) & Colab T4 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ (all tok) \\
-\bottomrule
-\end{tabular}}
-\end{table*}
-
 \section{Practical Applications and Real-World Deployment}
 \label{sec:applications}
 
@@ -332,10 +311,6 @@ Three engineering milestones define the path from research prototype to producti
 \section{Conclusion}
 Writable Engram demonstrates that decoupling factual memory into an external, RAM-resident hash table (expected $O(1)$ average-case lookup) allows $100\%$ frozen, unmodified Transformers to activate their existing reasoning circuits over newly written facts zero-shot---achieving $96.0\%$ direct accuracy, $76.0\%$ primary RTX~4070 ($80.0\%$ Colab~T4) oracle CoT-free multi-hop accuracy, $100.0\%$ retention and locality on a filtered base-known MQuAKE-CF subset ($N=50$), $100\%$ dynamic in-place overwriting with $0.0861\,\text{ms}$ model-side deletion, and $0.0\%$ parametric forgetting on frozen weights.
 
-\appendix
-\section{Reproducibility and Hyperparameter Summary}
-Table~\ref{tab:hparams} documents the exact configurations used across all experiments in the companion repository. All experiments use fixed random seed $42$ and zero backbone gradient updates during the Engram write phase.
-
 \begin{thebibliography}{9}
 \bibitem{cheng2026engram} DeepSeek-AI. \emph{Conditional Memory via Scalable Lookup: Engram}. Jan 2026.
 \bibitem{engramedit2026} EngramEdit Authors. \emph{EngramEdit: Conditional Memory Editing in Pretrained Transformers}. arXiv:2610.10533, Oct 2026.
@@ -347,8 +322,35 @@ Table~\ref{tab:hparams} documents the exact configurations used across all exper
 \bibitem{qwen25} Qwen Team. \emph{Qwen2.5 Technical Report}. 2024.
 \end{thebibliography}
 
-\vspace{1em}
-\noindent\rule{\columnwidth}{0.4pt}\\[0.3em]
+\clearpage
+\onecolumn
+\appendix
+\section{Reproducibility and Hyperparameter Summary}
+Table~\ref{tab:hparams} documents the exact configurations used across all experiments in the companion repository. All experiments use fixed random seed $42$ and zero backbone gradient updates during the Engram write phase.
+
+\begin{table}[h!]
+\centering
+\caption{Hyperparameter and hardware configuration across Experiments 1--6.}
+\label{tab:hparams}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Exp} & \textbf{Model / Script} & \textbf{Hardware / Dtype} & \textbf{Hook Layer} & \textbf{Heads $\times$ Buckets} & \textbf{Steps / LR} & \textbf{Objective} \\
+\midrule
+1 & Tiny 2L (\texttt{exp1\_synthetic\_poc.py}) & CPU / \texttt{fp32} & Input (pos 2) & $4 \times 4096$ & 30 / 0.08 & CE \\
+2 & Tiny 2L (\texttt{exp2\_synthetic\_multihop.py}) & CPU / \texttt{fp32} & Input (pos 1) & $4 \times 8192$ & 80 / 0.10 & CE (Direct only) \\
+3 (v1) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v1}) & CPU / \texttt{fp32} & Layer 4/24 & $4 \times 8192$ & 80 / 0.05 & CE \\
+3 (v2) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v2}) & CPU / \texttt{fp32} & Layer 1/24 & $4 \times 8192$ & 25 (ES) / 0.03 & CE + $0.6\times$ clamp \\
+3 (v3) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v3}) & CPU / \texttt{fp32} & Layer 3/24 & $4 \times 8192$ & 40 / 0.05 & $\cos + 0.05\text{MSE} + 0.15\text{LM}$ \\
+4 & \texttt{Qwen2.5-3B} (\texttt{exp4\_qwen3b\_v3\_sanity}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ \\
+5 & \texttt{Qwen2.5-3B} (\texttt{exp5\_qwen3b\_mquake}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ (all tok) \\
+6 & \texttt{Qwen2.5-3B} (\texttt{colab\_v2\_experiments.ipynb}) & Colab T4 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ (all tok) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\vspace{1.5em}
+\noindent\rule{\textwidth}{0.4pt}\\[0.4em]
 {\small\noindent\textbf{Author:} Shamil Shamiyev}
 
 \end{document}

@@ -250,8 +250,8 @@ def make_fig5_ablation_router():
     ax1.set_ylabel("Accuracy (%)", fontsize=8.6)
     ax1.set_xticks(x)
     ax1.set_xticklabels(variants, fontsize=7.5)
-    ax1.set_title("(a) 5-Variant Ablation (Qwen2.5-3B, L12/36)", fontsize=9.0, fontweight="bold", pad=16)
-    ax1.legend(frameon=False, fontsize=7.0, loc="upper center", bbox_to_anchor=(0.5, 1.11), ncol=3)
+    ax1.set_title("(a) 5-Variant Ablation (Qwen2.5-3B, L12/36)", fontsize=9.0, fontweight="bold", pad=24)
+    ax1.legend(frameon=False, fontsize=7.0, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3)
     ax1.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
     ax1.set_axisbelow(True)
 
