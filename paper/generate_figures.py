@@ -225,9 +225,63 @@ def make_fig4_norm_outlier():
     plt.close(fig)
 
 
+def make_fig5_ablation_router():
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.2, 3.55))
+
+    # Panel (a): 5-Variant Ablation Study on Qwen2.5-3B
+    variants = ["Full\n(Ours)", "No Rel.\nKeying", "No Latent\nAlign", "No LM\nLoss", "Random\nVector"]
+    dir_c = [100, 0, 100, 20, 0]
+    lang_c = [100, 100, 100, 60, 0]
+    mh_c = [100, 0, 40, 60, 0]
+
+    x = np.arange(len(variants))
+    w = 0.25
+    b1 = ax1.bar(x - w, dir_c, w, label="Dir Country", color=BLUE_LT, edgecolor="#222222", linewidth=0.6)
+    b2 = ax1.bar(x, lang_c, w, label="Conflict Lang", color=TEAL, edgecolor="#222222", linewidth=0.6)
+    b3 = ax1.bar(x + w, mh_c, w, label="0-Shot MH", color=BLUE, edgecolor="#16324A", linewidth=0.6)
+
+    for bars in (b1, b2, b3):
+        for bar in bars:
+            h = bar.get_height()
+            ax1.text(bar.get_x() + bar.get_width() / 2, h + 2.0, f"{int(h//20)}/5",
+                     ha="center", va="bottom", fontsize=6.4, fontweight="bold" if bars is b3 else "normal")
+
+    ax1.set_ylim(0, 122)
+    ax1.set_ylabel("Accuracy (%)", fontsize=8.6)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(variants, fontsize=7.5)
+    ax1.set_title("(a) 5-Variant Ablation (Qwen2.5-3B, L12/36)", fontsize=9.0, fontweight="bold", pad=16)
+    ax1.legend(frameon=False, fontsize=7.0, loc="upper center", bbox_to_anchor=(0.5, 1.11), ncol=3)
+    ax1.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax1.set_axisbelow(True)
+
+    # Panel (b): 2-Stage Auto-Router on MQuAKE-CF (N=50)
+    stages = ["Entity\nExtract", "Wikidata\nRel ID", "Exact Key\nMatch", "Auto-Routed\n0-Shot MH", "Oracle\n0-Shot MH"]
+    vals_b = [96.0, 58.0, 56.0, 46.0, 80.0]
+    counts_b = ["48/50", "29/50", "28/50", "23/50", "40/50"]
+    cols_b = [TEAL, BRICK, BRICK, BLUE_LT, BLUE]
+
+    bars2 = ax2.bar(stages, vals_b, width=0.56, color=cols_b, edgecolor="#222222", linewidth=0.7)
+    for bar, v, c in zip(bars2, vals_b, counts_b):
+        ax2.text(bar.get_x() + bar.get_width() / 2, v + 2.2, f"{v:.0f}%\n({c})",
+                 ha="center", va="bottom", fontsize=6.9, fontweight="bold")
+
+    ax2.set_ylim(0, 118)
+    ax2.set_ylabel("Accuracy (%)", fontsize=8.6)
+    ax2.set_title("(b) 2-Stage Auto-Router vs. Oracle (MQuAKE N=50)", fontsize=9.0, fontweight="bold", pad=10)
+    ax2.tick_params(axis="x", labelsize=7.4)
+    ax2.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax2.set_axisbelow(True)
+
+    fig.tight_layout(w_pad=2.0)
+    fig.savefig(os.path.join(OUT_DIR, "fig5_ablation_router.pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     make_fig1_architecture()
     make_fig2_synthetic()
     make_fig3_qwen_mquake()
     make_fig4_norm_outlier()
-    print("Generated 4 colored academic vector PDF figures in:", OUT_DIR)
+    make_fig5_ablation_router()
+    print("Generated 5 colored academic vector PDF figures in:", OUT_DIR)

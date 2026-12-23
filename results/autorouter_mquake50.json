@@ -1,0 +1,11 @@
+{
+  "model": "Qwen/Qwen2.5-3B",
+  "device": "Colab T4 GPU (cuda, bfloat16)",
+  "dataset": "MQuAKE-CF-3k-v2 (N=50 filtered base-known 2-hop subset)",
+  "oracle_multihop": "40/50 (80.0%)",
+  "router_entity_acc": "48/50 (96.0%)",
+  "router_relation_acc": "29/50 (58.0%)",
+  "router_exact_key_acc": "28/50 (56.0%)",
+  "autorouted_end2end_multihop": "23/50 (46.0%)",
+  "collision_pct": 0.5
+}

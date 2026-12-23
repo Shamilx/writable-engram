@@ -1,0 +1,37 @@
+[
+  {
+    "variant": "Full (Ours)",
+    "direct_country": "5/5",
+    "conflict_language": "5/5",
+    "zero_shot_multihop": "5/5",
+    "time_sec": 133.7
+  },
+  {
+    "variant": "No Relation Keying",
+    "direct_country": "0/5",
+    "conflict_language": "5/5",
+    "zero_shot_multihop": "0/5",
+    "time_sec": 134.1
+  },
+  {
+    "variant": "No Latent Alignment",
+    "direct_country": "5/5",
+    "conflict_language": "5/5",
+    "zero_shot_multihop": "2/5",
+    "time_sec": 133.4
+  },
+  {
+    "variant": "No LM Loss",
+    "direct_country": "1/5",
+    "conflict_language": "3/5",
+    "zero_shot_multihop": "3/5",
+    "time_sec": 96.8
+  },
+  {
+    "variant": "Random Vector",
+    "direct_country": "0/5",
+    "conflict_language": "0/5",
+    "zero_shot_multihop": "0/5",
+    "time_sec": 10.1
+  }
+]

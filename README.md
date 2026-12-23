@@ -71,7 +71,27 @@ Evaluated on frozen `Qwen/Qwen2.5-3B` (`float16`, Colab T4 GPU): overwriting `co
 | Untouched Entities (`Tralon`, `Mirek`) | **2/2 (100.0%)** | Zero collateral interference |
 | Old World Knowledge Retention ($B \to C$) | **5/5 (100.0%)** | `0.0%` parametric forgetting |
 | Instant $O(1)$ Delete (`Tralon::country`) | **Erased in 0.0861 ms** | `Vietnamese` (`Tralon::language`) stayed intact |
-| Avg Overwrite Time / Collision Rate | **12.29s/fact / 0.00%** | Measured on Colab T4 (`float16`) |
+| Avg Overwrite Time / Collision Rate | **12.29s/fact / 0.00%** | Measured on Colab T4 (`bfloat16`) |
+
+### 5. 5-Variant Component Ablation (`Qwen2.5-3B`, Colab T4, `Layer 12/36`)
+
+| Variant | Dir Country | Conflict Lang | 0-Shot Multi-Hop | Time |
+| :--- | :---: | :---: | :---: | :---: |
+| **Full (Ours)** | **5/5** | **5/5** | **5/5** | 133.7s |
+| No Relation Keying | 0/5 | 5/5 | 0/5 | 134.1s |
+| No Latent Alignment | 5/5 | 5/5 | 2/5 | 133.4s |
+| No LM Loss | 1/5 | 3/5 | 3/5 | 96.8s |
+| Random Vector | 0/5 | 0/5 | 0/5 | 10.1s |
+
+### 6. 2-Stage End-to-End Auto-Router on MQuAKE-CF (`N=50`, Colab T4)
+
+| Stage / Metric | Score | Percentage |
+| :--- | :---: | :---: |
+| Oracle Upper-Bound Multi-Hop | 40/50 | 80.0% |
+| Stage 1A: Frozen-LLM Entity Extraction | 48/50 | 96.0% |
+| Stage 1B: Zero-Shot Wikidata `P-code` Classification | 29/50 | 58.0% |
+| Stage 1 Combined: Exact `entity::relation` Key | 28/50 | 56.0% |
+| **Stage 2: End-to-End Auto-Routed Multi-Hop** | **23/50** | **46.0%** |
 
 ---
 
