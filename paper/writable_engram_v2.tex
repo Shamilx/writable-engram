@@ -1,6 +1,4 @@
-\documentclass[11pt,twocolumn]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\documentclass[11pt]{article}
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
@@ -10,12 +8,14 @@
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
 
-\geometry{margin=0.8in}
-\setlist{nosep,leftmargin=*}
+\geometry{margin=1in}
+\linespread{1.08}
+\emergencystretch=1.5em
+\setlist{nosep,leftmargin=1.5em}
 
 \title{\textbf{Writable Engram: Zero-Forgetting $O(1)$ Conditional Memory and Zero-Shot Multi-Hop Reasoning in Frozen Transformers}}
-\author{Shamil Shamiyev\\
-\texttt{Preprint v2.0 (cs.CL / cs.LG) --- December 2026}}
+\author{Shamil Shamiyev\\[0.3em]
+\small Preprint v2.0 (\texttt{cs.CL} / \texttt{cs.LG}) --- December 2026}
 \date{}
 
 \begin{document}
@@ -34,7 +34,7 @@ Updating factual knowledge in pretrained Large Language Models (LLMs) without de
 
 Parametric Transformers entangle factual associations with syntactic and logical circuits across MLP and attention weights. Consequently, gradient-based online fine-tuning suffers from catastrophic forgetting, while in-context prompting (RAG) consumes context budget and exposes raw facts to prompt-length scaling.
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
 \caption{Architectural comparison across memory and model-editing paradigms. Writable Engram pairs $O(1)$ parameter-space lookup with localized constant-memory writes while keeping the Transformer backbone $100\%$ frozen.}
 \label{tab:related}
@@ -51,7 +51,7 @@ External RAG & Frozen & $O(\log N)$ ANN & Append to Vector DB & Yes (context cos
 \textbf{Writable Engram (Ours)} & \textbf{100\% Frozen (Unmodified)} & \textbf{$O(1)$ Hash} & \textbf{Localized 48-Step Write} & \textbf{Yes (0.0\% outside collision)} \\
 \bottomrule
 \end{tabular}}
-\end{table*}
+\end{table}
 
 \paragraph{Comparison with DeepSeek Engram and EngramEdit.}
 Recent conditional-memory architectures such as DeepSeek Engram (Jan 2026)~\cite{cheng2026engram} and EngramEdit (Oct 2026)~\cite{engramedit2026} operate on language models that were \emph{natively pretrained} with an integrated Engram memory module. In contrast, \textbf{Writable Engram} provides three distinct capabilities:
@@ -95,30 +95,30 @@ Table~\ref{tab:exp12} summarizes our synthetic experiments on CPU (\texttt{torch
 
 \begin{table}[t]
 \centering
+\small
 \caption{Synthetic benchmarks on CPU (\texttt{torch.float32}).}
 \label{tab:exp12}
-\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Method} & \textbf{Old Dir} & \textbf{Old Hop} & \textbf{New Dir} & \textbf{New 0-Shot} \\
+\textbf{Method} & \textbf{Old Direct} & \textbf{Old Multi-Hop} & \textbf{New Direct} & \textbf{New 0-Shot Multi-Hop} \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{Exp 1: Associative Recall (200 Old, 50 New, 6.7s)}} \\
 Base Model & 100.0\% & --- & 0.0\% & --- \\
 Standard Fine-Tune & 3.5\% & --- & 100.0\% & --- \\
 Writable Engram & \textbf{100.0\%} & --- & 30.0\% & --- \\
 \midrule
-\multicolumn{5}{@{}l}{\textit{Exp 2: Multi-Hop (400 Old, 50 New, 12.6s, 0.00\% col.)}} \\
+\multicolumn{5}{@{}l}{\textit{Exp 2: Multi-Hop (400 Old, 50 New, 12.6s, 0.00\% collision)}} \\
 Base Model & 100.0\% & 100.0\% & 2.0\% & 4.0\% \\
 Standard Fine-Tune & 22.2\% & 16.8\% & 54.0\% & 6.0\% \\
 Writable Engram & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{88.0\%} \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
 
 \subsection{Exp 3 \& Exp 4: Pretrained Qwen2.5-0.5B Ablation and 3B Scale-Up}
 Table~\ref{tab:exp34} presents the ablation across frozen \texttt{Qwen2.5-0.5B} (CPU, \texttt{float32}) and \texttt{Qwen2.5-3B} (RTX 4070, \texttt{bfloat16}, $44.04\text{s}$ write). On \texttt{0.5B}, naive LM forcing at Layer~4 (v1) causes \emph{Residual Over-Steering / Bridge Leakage} ($4/5$ agents echo the country name instead of hopping to the capital), while clamping to $0.6\times$ norm at Layer~1 (v2) causes \emph{Signal Collapse} before subword detokenization. Adding Latent Alignment at Layer~3 with \texttt{agent::relation} keying (v3) achieves $5/5$ on conflicting language ($0\%$ interference) and $2/5$ zero-shot multi-hop. Scaling to \texttt{Qwen2.5-3B} at Layer~$12/36$ (Exp~4) resolves the capacity bottleneck, achieving $\mathbf{5/5}$ \textbf{(100\%) Zero-Shot Multi-Hop} and $\mathbf{5/5}$ \textbf{Old Retention} ($0.00\%$ collision).
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
 \caption{Frozen Qwen2.5 ablation (v1$\to$v3 on 0.5B CPU; Exp 4 on 3B RTX 4070 \texttt{bfloat16}).}
 \label{tab:exp34}
@@ -135,16 +135,16 @@ v3 (\texttt{0.5B}, L3, Latent + \texttt{rel}) & 5/5 & 1/5 & \textbf{5/5} & 2/5 &
 \textbf{Exp 4 (\texttt{3B}, L12/36, Latent + \texttt{rel})} & \textbf{5/5} & 3/5 & \textbf{5/5} & \textbf{5/5 (100\%)} & \textbf{5/5 (100\%)} & \textbf{44.04s} \\
 \bottomrule
 \end{tabular}}
-\end{table*}
+\end{table}
 
 \subsection{Exp 5: Official MQuAKE-CF-3k Benchmark ($N=50$)}
 We evaluate Writable Engram on 50 counterfactual 2-hop edits from MQuAKE-CF-3k plus 20 unedited locality controls on frozen \texttt{Qwen2.5-3B} ($l=12/36$, $495.24\text{s}$ total). Supervising all subword tokens of $B_{\text{new}}$ in $\mathcal{L}_{\text{LM}}$ raises Direct Edited accuracy from $8/10$ (first-token pilot) to $\mathbf{48/50}$ \textbf{(96.0\%)} and achieves $\mathbf{38/50}$ \textbf{(76.0\%)} \textbf{Zero-Shot Multi-Hop} with $\mathbf{50/50}$ \textbf{(100.0\%)} Hop-2 retention and $\mathbf{20/20}$ \textbf{(100.0\%)} locality ($0.50\%$ collision, $4.92\text{s}$/fact). Across the 12 multi-hop failures, 4 are \emph{Prior Override} and 8 are \emph{Granularity/Bridge Drift} ($0$ hallucinations; $2/50$ direct drifts). Notably, pilot cases 32 and 54 succeeded on multi-hop despite surface direct drift, confirming genuine latent concept alignment.
 
 \begin{table}[t]
 \centering
+\small
 \caption{Exp 5: MQuAKE-CF-3k ($N=50$, \texttt{Qwen2.5-3B}, $l=12/36$).}
 \label{tab:exp5}
-\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lc@{}}
 \toprule
 \textbf{Metric} & \textbf{Score} \\
@@ -156,7 +156,7 @@ Hop-2 Retention ($B_{\text{new}} \to C_{\text{new}}$) & 50/50 (100.0\%) \\
 Unedited Locality Retention & 20/20 (100.0\%) \\
 Hash Collision Rate / Avg Write Time & 0.50\% / 4.92s \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
 
 \subsection{Exp 6: Dynamic In-Place Overwriting ($B_1 \to B_2$)}
