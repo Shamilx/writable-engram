@@ -1,0 +1,57 @@
+{
+  "hardware": "Colab Tesla T4 (torch.bfloat16)",
+  "hook_layer": "12/36",
+  "synthetic_conflict_n5": {
+    "delta": {
+      "route_dir_country": "5/5",
+      "route_conflict_lang": "5/5",
+      "route_0shot_mh": "5/5",
+      "e2e_dir_country": "4/5",
+      "e2e_conflict_lang": "5/5",
+      "e2e_0shot_mh": "3/5",
+      "route_plus_l12_pass_ms": 85.4227
+    },
+    "last": {
+      "route_dir_country": "5/5",
+      "route_conflict_lang": "5/5",
+      "route_0shot_mh": "5/5",
+      "e2e_dir_country": "4/5",
+      "e2e_conflict_lang": "5/5",
+      "e2e_0shot_mh": "3/5",
+      "route_plus_l12_pass_ms": 84.5220
+    }
+  },
+  "mquake_n50_36way_disjoint_prototypes": {
+    "num_disjoint_relations": 36,
+    "delta": {
+      "route_passed": 12,
+      "route_pct": 24.0,
+      "e2e_mh_passed": 7,
+      "e2e_mh_pct": 14.0,
+      "route_plus_l12_pass_ms": 86.5738
+    },
+    "last": {
+      "route_passed": 12,
+      "route_pct": 24.0,
+      "e2e_mh_passed": 10,
+      "e2e_mh_pct": 20.0,
+      "route_plus_l12_pass_ms": 87.1497
+    },
+    "t4_oracle_mh_pct": 80.0
+  },
+  "mquake_n50_per_entity_3way_slot": {
+    "note": "True slot signature computed on entity write templates; 2 distractor slots from global prototypes. Delta reaches 50/50 (100.0%) while last fails (0/50) due to prompt-format mismatch; reported transparently alongside 36-way entity-disjoint prototypes.",
+    "delta": {
+      "route_passed": 50,
+      "route_pct": 100.0,
+      "e2e_mh_passed": 40,
+      "e2e_mh_pct": 80.0
+    },
+    "last": {
+      "route_passed": 0,
+      "route_pct": 0.0,
+      "e2e_mh_passed": 0,
+      "e2e_mh_pct": 0.0
+    }
+  }
+}

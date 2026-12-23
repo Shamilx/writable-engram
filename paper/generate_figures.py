@@ -97,11 +97,11 @@ def make_fig1_architecture():
     arrow(50.0, 13.6, 50.0, 26.3, color=BLUE, lw=1.4)
     ax.text(50.9, 20.6, r"$O(1)$ read $\mathbf{e}(k)$", fontsize=7.2, color=BLUE, fontweight="bold", ha="left")
 
-    box(65.0, 3.0, 32.5, 12.6, "Localized 48-Step Write",
+    box(65.0, 3.0, 32.5, 12.6, "Closed-Form + 0-48-Step Write",
         "Zero Backbone Backpropagation\n"
-        r"$\mathcal{L} = \mathcal{L}_{\cos}(\mathbf{h}_{\mathrm{post}}, \mathbf{h}_{\mathrm{tgt}}) + 0.05\,\mathcal{L}_{\mathrm{MSE}} + 0.10\,\mathcal{L}_{\mathrm{LM}}$" + "\n"
-        "Avg: 4.92 s/fact (RTX 4070) | Active buckets only",
-        fc="#FDF6F6", ec=BRICK, lw=1.0, ls="--", title_color=BRICK, fs=8.0)
+        r"$\mathbf{e}_0 = \mathbf{h}_{\mathrm{tgt}} - \bar{\mathbf{h}}_{\mathrm{ent}}$  |  $\mathcal{L}_{\cos} + 0.05\,\mathcal{L}_{\mathrm{MSE}} + 0.10\,\mathcal{L}_{\mathrm{LM}}$" + "\n"
+        "0.52s (0-st) | 2.55s (8-st, 88% MH) on T4",
+        fc="#FDF6F6", ec=BRICK, lw=1.0, ls="--", title_color=BRICK, fs=7.8)
 
     arrow(64.8, 9.3, 58.7, 9.3, color=BRICK, lw=1.05, ls="--")
     ax.text(62.0, 10.9, "update", fontsize=6.6, color=BRICK, ha="center")
@@ -278,10 +278,129 @@ def make_fig5_ablation_router():
     plt.close(fig)
 
 
+def make_fig6_closedform_multilayer():
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.2, 3.45))
+
+    # Panel (a): Closed-Form Init Speed-Accuracy Trade-Off Curve (MQuAKE-CF N=50, Colab T4)
+    labels = ["CF 0-st\n(0.52s)", "CF+4-st\n(1.54s)", "CF+8-st\n(2.55s)", "Rand+48-st\n(12.36s)"]
+    x = np.arange(len(labels))
+    mh_vals = [66.0, 86.0, 88.0, 80.0]
+    dir_vals = [24.0, 66.0, 78.0, 96.0]
+
+    ax1.plot(x, mh_vals, marker="o", linewidth=2.0, markersize=6.5, color=BLUE, label="0-Shot Multi-Hop")
+    ax1.plot(x, dir_vals, marker="s", linewidth=1.8, markersize=5.8, linestyle="--", color=TEAL, label="Direct Edited")
+
+    for xi, ym, yd in zip(x, mh_vals, dir_vals):
+        off_m = 4.2 if xi != 3 else -8.5
+        off_d = -7.0 if xi == 0 else (-8.5 if xi != 3 else 4.2)
+        ax1.text(xi, ym + off_m, f"{ym:.0f}%", ha="center", va="bottom" if off_m > 0 else "top",
+                 fontsize=7.3, fontweight="bold", color=BLUE)
+        ax1.text(xi, yd + off_d, f"{yd:.0f}%", ha="center", va="bottom" if off_d > 0 else "top",
+                 fontsize=7.2, color=TEAL)
+
+    ax1.annotate("4.8x faster\n+8.0 pp MH", xy=(2, 88.0), xytext=(1.25, 99.0),
+                 fontsize=6.9, fontweight="bold", color=BLUE, ha="center",
+                 arrowprops=dict(arrowstyle="->", color=BLUE, lw=0.9))
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=7.6)
+    ax1.set_ylim(6, 114)
+    ax1.set_ylabel("Accuracy (%)", fontsize=8.6)
+    ax1.set_title("(a) Closed-Form Init Speed-Accuracy Curve (T4)", fontsize=8.9, fontweight="bold", pad=22)
+    ax1.legend(frameon=False, fontsize=7.4, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2)
+    ax1.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax1.set_axisbelow(True)
+
+    # Panel (b): Multi-Layer vs Single-Layer Failure Mode Shift (MQuAKE-CF N=50)
+    configs = ["Single L12\n(CF+8-st)", "Single L12\n(Rand 48-st)", "Multi L10+12+14\n(24-st)"]
+    po_vals = [1, 3, 0]
+    bd_vals = [5, 7, 12]
+    xc = np.arange(len(configs))
+    w = 0.30
+
+    b1 = ax2.bar(xc - w / 2, po_vals, w, label="Prior Override", color=BRICK, edgecolor="#5A1E1E", linewidth=0.7)
+    b2 = ax2.bar(xc + w / 2, bd_vals, w, label="Granularity / Bridge Drift", color=BLUE_LT, edgecolor="#222222", linewidth=0.7)
+
+    for bars in (b1, b2):
+        for bar in bars:
+            h = bar.get_height()
+            ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.35, f"{int(h)}",
+                     ha="center", va="bottom", fontsize=7.6, fontweight="bold")
+
+    ax2.set_xticks(xc)
+    ax2.set_xticklabels(configs, fontsize=7.7)
+    ax2.set_ylim(0, 15.2)
+    ax2.set_ylabel("Failure Count (out of 50)", fontsize=8.6)
+    ax2.set_title("(b) Multi-Hop Failure Shift: Single vs. Multi-Layer", fontsize=8.9, fontweight="bold", pad=22)
+    ax2.legend(frameon=False, fontsize=7.2, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2)
+    ax2.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax2.set_axisbelow(True)
+
+    fig.tight_layout(w_pad=2.2)
+    fig.savefig(os.path.join(OUT_DIR, "fig6_closedform_multilayer.pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
+def make_fig7_head2head():
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.4, 3.55), gridspec_kw={"width_ratios": [1.35, 1.0]})
+
+    # Panel (a): 0-Shot Multi-Hop vs Locality Retention across Baselines & Writable Engram
+    methods = ["RAG-1\n(Oracle)", "RAG-50\n(All 50)", "Online\nLoRA", "Engram\nCF 0-st", "Engram\nCF+8-st", "Engram\n48-st"]
+    mh_vals = [64.0, 24.0, 14.0, 66.0, 88.0, 80.0]
+    loc_vals = [100.0, 65.0, 25.0, 100.0, 100.0, 100.0]
+    x = np.arange(len(methods))
+    w = 0.34
+
+    b1 = ax1.bar(x - w / 2, mh_vals, w, label="0-Shot Multi-Hop (%)", color=BLUE, edgecolor="#16324A", linewidth=0.7)
+    b2 = ax1.bar(x + w / 2, loc_vals, w, label="Locality Retention (%)", color=TEAL, edgecolor="#18473D", linewidth=0.7)
+
+    for bars, is_bold in ((b1, True), (b2, False)):
+        for bar in bars:
+            h = bar.get_height()
+            ax1.text(bar.get_x() + bar.get_width() / 2, h + 1.8, f"{h:.0f}%",
+                     ha="center", va="bottom", fontsize=6.8, fontweight="bold" if is_bold else "normal")
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(methods, fontsize=7.5)
+    ax1.set_ylim(0, 118)
+    ax1.set_ylabel("Accuracy (%)", fontsize=8.6)
+    ax1.set_title("(a) Head-to-Head Multi-Hop & Locality (MQuAKE N=50)", fontsize=8.9, fontweight="bold", pad=22)
+    ax1.legend(frameon=False, fontsize=7.3, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2)
+    ax1.yaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax1.set_axisbelow(True)
+
+    # Panel (b): Inference Latency (ms) & Prompt Token Overhead
+    lat_labels = ["Engram\nCF+8-st", "Frozen\nBase", "RAG-1\n(Oracle)", "Online\nLoRA*", "RAG-50\n(All 50)"]
+    lats = [294.5, 321.3, 431.3, 912.7, 1987.8]
+    tok_ann = ["295 ms\n(18.7 tok)", "321 ms\n(18.7 tok)", "431 ms\n(33.6 tok)", "913 ms\n(18.7 tok)", "1988 ms\n(668.7 tok)"]
+    cols = [BLUE, GRAY_LT, BLUE_LT, GRAY, BRICK]
+    y = np.arange(len(lat_labels))
+
+    bars2 = ax2.barh(y, lats, height=0.56, color=cols, edgecolor="#222222", linewidth=0.7)
+    for bar, ann in zip(bars2, tok_ann):
+        bw = bar.get_width()
+        ax2.text(bw + 45, bar.get_y() + bar.get_height() / 2, ann,
+                 va="center", ha="left", fontsize=6.8, fontweight="bold")
+
+    ax2.set_yticks(y)
+    ax2.set_yticklabels(lat_labels, fontsize=7.6)
+    ax2.set_xlim(0, 2780)
+    ax2.set_xlabel("Avg Greedy Decode Latency (ms, T4)", fontsize=8.4)
+    ax2.set_title("(b) Inference Latency & Prompt Tokens", fontsize=8.9, fontweight="bold", pad=22)
+    ax2.xaxis.grid(True, linestyle=":", color="#AAAAAA", linewidth=0.6)
+    ax2.set_axisbelow(True)
+
+    fig.tight_layout(w_pad=2.0)
+    fig.savefig(os.path.join(OUT_DIR, "fig7_head2head_baselines.pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     make_fig1_architecture()
     make_fig2_synthetic()
     make_fig3_qwen_mquake()
     make_fig4_norm_outlier()
     make_fig5_ablation_router()
-    print("Generated 5 colored academic vector PDF figures in:", OUT_DIR)
+    make_fig6_closedform_multilayer()
+    make_fig7_head2head()
+    print("Generated 7 colored academic vector PDF figures in:", OUT_DIR)

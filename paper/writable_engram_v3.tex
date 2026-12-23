@@ -1,0 +1,434 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\geometry{margin=0.72in,columnsep=0.24in}
+\linespread{1.03}
+\emergencystretch=1.5em
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.3em}
+
+\title{\textbf{Writable Engram: Zero-Forgetting $O(1)$ Conditional Memory\\and Zero-Shot Multi-Hop Reasoning in Frozen Transformers}}
+\author{Shamil Shamiyev\\
+\small (Dated: December 23, 2026)}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.0em}
+
+\begin{abstract}
+\noindent Updating factual knowledge in pretrained Large Language Models (LLMs) without degrading existing capabilities remains a central challenge in continual learning and model editing. We present \textbf{Writable Engram}, a non-invasive, plug-and-play conditional memory architecture that decouples factual storage from parametric reasoning by keeping $100\%$ of the Transformer backbone frozen and writing new entity--relation facts into a RAM-resident multi-head hash table with expected $O(1)$ average-case lookup. We identify and resolve three mechanical failure modes required for reliable zero-shot composition in unmodified Transformers: (1)~\emph{Relation-Aware Keying} (\texttt{entity::relation}) to eliminate multi-attribute interference (\emph{Entity Overwriting}); (2)~\emph{Context-Extracted Target Latents} at position $p>0$ to avoid Qwen2.5's severe position-0 attention-sink norm outlier ($\|\mathbf{h}^{(12)}_0\|_2 \approx 3720.07$ vs.\ $51.79\text{--}62.06$); and (3)~\emph{Post-Injection Residual Alignment} ($\mathbf{h}_{\text{post}}$) at early-to-mid depth ($l = 12/36$ in \texttt{Qwen2.5-3B}) using a composite cosine, MSE, and full multi-token language modeling objective. Initializing the memory vector via a single closed-form residual offset ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}^{(12)}$, zero backpropagation, $0.52\,\text{s}$/fact on T4) immediately achieves $66.0\%$ zero-shot multi-hop accuracy on a filtered base-known MQuAKE-CF subset ($N=50$, oracle routing); adding just 8 local refinement steps ($2.55\,\text{s}$/fact, $4.8\times$ faster than 48-step random initialization) peaks at $\mathbf{88.0\%}$ ($44/50$) CoT-free zero-shot multi-hop accuracy with $100.0\%$ Hop-2 retention and locality ($76.0\%$ on RTX~4070 / $80.0\%$ on T4 for 48-step random init). In head-to-head MQuAKE-CF comparisons on frozen \texttt{Qwen2.5-3B}, Writable Engram (\texttt{CF+8-st}) outperforms oracle 1-fact In-Context RAG by $+24.0\,\text{pp}$ ($88.0\%$ vs.\ $64.0\%$) at $44\%$ fewer prompt tokens and $32\%$ lower latency, outperforms 50-fact In-Context RAG by $+64.0\,\text{pp}$ ($24.0\%$, $6.7\times$ slower, $65.0\%$ locality), and avoids Online LoRA's catastrophic forgetting ($14.0\%$ multi-hop, $25.0\%$ locality). We also evaluate multi-layer injection (eliminating Prior Override $3\to 0$ while shifting errors to Bridge Drift), dynamic overwriting ($3/3$, $0.0861\,\text{ms}$ model-side deletion), and non-oracle routing trade-offs ($60.0\%$ relation / $48.0\%$ end-to-end multi-hop via Hop-1 clause isolation).
+\end{abstract}
+
+\noindent\textbf{Keywords:} conditional memory, continual learning, model editing, zero-shot multi-hop reasoning, frozen Transformers, catastrophic forgetting, MQuAKE-CF
+
+\section{Introduction and Related Work}
+\label{sec:intro}
+
+Parametric Transformers entangle factual associations with syntactic and logical circuits across MLP and attention weights. Consequently, gradient-based online fine-tuning and parameter-efficient adapters (e.g., LoRA) suffer from catastrophic forgetting whenever new facts are introduced, while in-context prompting (Retrieval-Augmented Generation, RAG) consumes context-window budget, inflates KV-cache memory, and exposes factual recall to distractor degradation. Model-editing approaches such as ROME~\cite{meng2022rome}, MEMIT~\cite{meng2023memit}, and GRACE~\cite{hartvigsen2023grace} localize edits to specific MLP layers or discrete key--value adaptors, yet still exhibit locality drift or shallow memorization that fails to propagate across multi-hop reasoning chains.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_architecture.pdf}
+\caption{\textbf{Writable Engram architecture.} (a)~During inference, the Transformer backbone remains $100\%$ frozen; a relation-aware key $k=\texttt{"entity::relation"}$ retrieves $\mathbf{e}(k)$ from a RAM-resident 4-head hash table in expected $O(1)$ time and injects the norm-clamped vector into the residual stream at layer $l=12/36$. (b)~During writes, active buckets are initialized via closed-form offset $\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}$ and optionally refined for $0\text{--}48$ local steps with zero backpropagation through frozen backbone weights.}
+\label{fig:arch}
+\end{figure*}
+
+Recent conditional-memory architectures have demonstrated the value of separating lookup tables from neural computation. Table~\ref{tab:related} compares Writable Engram against five paradigms: DeepSeek Engram~\cite{cheng2026engram}, EngramEdit~\cite{engramedit2026}, test-time fast-weight architectures (Titans/MIRAS)~\cite{behrouz2024titans}, parametric/adapter editors (ROME/MEMIT/GRACE), and external RAG.
+
+\begin{table*}[t]
+\centering
+\caption{Architectural comparison across memory and model-editing paradigms. Writable Engram pairs expected $O(1)$ parameter-space lookup with closed-form or localized constant-memory writes while keeping the Transformer backbone $100\%$ frozen and unmodified.}
+\label{tab:related}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Method} & \textbf{Backbone State} & \textbf{Lookup} & \textbf{Write Mechanism} & \textbf{Parametric Forgetting} \\
+\midrule
+DeepSeek Engram / Memory Layers~\cite{cheng2026engram} & Jointly Pretrained & $O(1)$ Hash & Offline Pretraining & No (static post-train) \\
+EngramEdit (arXiv:2610.10533)~\cite{engramedit2026} & Engram-Pretrained & $O(1)$ Hash & Conditional Memory Edit & Partial (relies on CoT) \\
+Titans / MIRAS (TTT)~\cite{behrouz2024titans} & Recurrent / Fast Weights & $O(1)$ State & Test-Time Inner Loop & Partial (state decay) \\
+ROME / MEMIT / GRACE~\cite{meng2022rome,meng2023memit,hartvigsen2023grace} & Partially Edited & Parametric & Closed-Form / Adapter & Partial (locality drift) \\
+External RAG & 100\% Frozen & $O(\log N)$ ANN & Append to Vector DB & 0.0\% (context/KV cost) \\
+\textbf{Writable Engram (Ours)} & \textbf{100\% Frozen (Unmodified)} & \textbf{$O(1)$ Hash} & \textbf{Closed-Form + 0--48-Step Write} & \textbf{0.0\% (frozen weights)} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\paragraph{Comparison with DeepSeek Engram and EngramEdit.}
+Both DeepSeek Engram (Jan 2026)~\cite{cheng2026engram} and EngramEdit (Oct 2026)~\cite{engramedit2026} operate on language models that were \emph{natively pretrained} with an integrated Engram memory module. In contrast, \textbf{Writable Engram} provides three distinct properties:
+\begin{itemize}
+\item \textbf{Plug-and-Play on Unmodified Frozen LLMs:} Writable Engram attaches externally via a single forward hook to standard, off-the-shelf frozen Transformers (e.g., \texttt{Qwen2.5-3B}) with zero pretraining or architectural modification.
+\item \textbf{CoT-Free Zero-Shot Multi-Hop:} Whereas prior conditional-memory editing setups rely on Chain-of-Thought (CoT) prompting to unlock multi-hop propagation, our Post-Injection Residual Alignment ($\mathbf{h}_{\text{post}}$) achieves $76.0\%\text{--}88.0\%$ CoT-free Zero-Shot Multi-Hop on MQuAKE-CF ($N=50$) under standard direct greedy decoding.
+\item \textbf{Mechanical Robustness:} We resolve n-gram soft aliasing (\emph{Entity Overwriting}) via relation-aware keying (\texttt{entity::relation}), diagnose Qwen2.5's position-0 attention-sink norm outlier ($3720.07$ vs.\ $51.79\text{--}62.06$), and demonstrate zero-backpropagation closed-form initialization ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}$).
+\end{itemize}
+
+\paragraph{Terminology Precision.}
+Writable Engram provides \textbf{expected $O(1)$ average-case parameter-space lookup} during inference via deterministic multi-head hashing (standard hash-table average complexity, not a worst-case collision-free guarantee). At write time, each fact triggers either a \textbf{zero-backprop closed-form write} ($0.52\,\text{s}$/fact on T4, $66.0\%$ multi-hop) or a \textbf{localized constant-memory write} ($8\text{--}48$ local gradient steps on active hash buckets, $2.55\text{--}12.36\,\text{s}$/fact on T4 or $4.92\,\text{s}$/fact on RTX~4070, with zero updates to frozen backbone weights).
+
+\section{Methodology}
+\label{sec:method}
+
+\subsection{RAM-Resident $O(1)$ Multi-Head Hash Table}
+Given a frozen Transformer with hidden dimension $d$ and $L$ layers, we allocate a CPU RAM-resident table $M \in \mathbb{R}^{H \times B \times (d/H)}$ stored in \texttt{float32} master precision (even when the frozen backbone runs in \texttt{bfloat16} on GPU, preventing gradient underflow), with $H=4$ heads and $B \in \{4096, 8192\}$ buckets per head. For a lookup key $k$, each head $h \in \{0,\dots,H-1\}$ computes a deterministic index
+\begin{equation}
+i_h(k) = \operatorname{BLAKE2b}(h, k) \bmod B,
+\end{equation}
+and retrieves the slice $M[h, i_h(k)] \in \mathbb{R}^{d/H}$. Concatenating across all $H$ heads yields the full injection vector $\mathbf{e}(k) \in \mathbb{R}^d$ (in synthetic PoC experiments, full-$d$ slices are averaged across heads). Under $K$ distinct keys, the expected per-head slot collision rate is $1 - (1 - 1/B)^{K-1} \approx (K-1)/B$; for $B=4096$ and $K=50$, this predicts $\approx 1.2\%$ per-head collision before multi-head disambiguation, consistent with our measured $0.50\%$ rate on MQuAKE-CF ($N=50$).
+
+\subsection{Memory Footprint}
+The RAM footprint of the master \texttt{float32} table is strictly independent of sequence length and backbone parameter count:
+\begin{equation}
+\text{Bytes}(M) = 4 \cdot H \cdot B \cdot \frac{d}{H} = 4 \cdot B \cdot d.
+\end{equation}
+For \texttt{Qwen2.5-3B} ($d=2048$) with $B=4096$ buckets, the entire conditional memory occupies exactly $4 \times 4096 \times 2048 = 33.55\,\text{MB}$ of CPU RAM ($16.78\,\text{MB}$ in \texttt{bfloat16}).
+
+\subsection{Relation-Aware Keying}
+Keying solely by entity name $A$ causes \emph{Entity Overwriting (Soft Aliasing)} whenever multiple attributes (e.g., \texttt{country} and \texttt{language}) are written for the same entity. We key every entry as $k = \texttt{f"\{entity\}::\{relation\}"}$, isolating orthogonal attributes into independent hash slots with zero cross-attribute interference.
+
+\subsection{Position-0 Attention-Sink Outlier Avoidance}
+In \texttt{Qwen2.5-3B}, probing single-token prompts (e.g., \texttt{" France"}) reveals a severe position-0 attention-sink outlier: $\|\mathbf{h}^{(12)}_0\|_2 \approx 3720.07$, compared to normal entity token norms of $51.79\text{--}62.06$ at positions $p>0$. As shown in Figure~\ref{fig:norm}, this $\sim 65\times$ scale mismatch breaks both MSE alignment and norm clamping. Extracting the target concept latent $\mathbf{h}_{\text{target}}$ at the final token ($p>0$) of a neutral context template (e.g., \texttt{"The country is France"} or \texttt{"The entity is \{target\}"}, norm $38.02\text{--}41.79$) eliminates this distortion.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_norm_outlier.pdf}
+\caption{\textbf{Diagnosis of the Position-0 attention-sink outlier in \texttt{Qwen2.5-3B} (Layer 12/36).} Single-token prompts suffer a $\sim 65\times$ L2 norm spike ($3720.07$, log scale). Extracting targets from a neutral context template at $p>0$ restores normal residual geometry ($38.02\text{--}41.79$).}
+\label{fig:norm}
+\end{figure}
+
+\subsection{Post-Injection Residual Alignment \& Closed-Form Init}
+At an early-to-mid layer $l$ ($l=12/36$ in \texttt{Qwen2.5-3B}), a forward hook injects a norm-clamped Engram vector at the entity's final subword position $p$:
+\begin{equation}
+\mathbf{h}_{\text{post}} = \mathbf{h}^{(l)}_p + \operatorname{clamp}\!\left(\mathbf{e}(k),\, \tau \|\mathbf{h}^{(l)}_p\|_2\right), \qquad \tau = 1.0,
+\end{equation}
+where $\operatorname{clamp}(\mathbf{v}, r) = \mathbf{v} \cdot \min(1, r / \|\mathbf{v}\|_2)$. Rather than initializing $\mathbf{e}(k)$ solely from Gaussian noise $\mathcal{N}(0, 0.02^2)$, Eq.~(3) directly motivates a \textbf{Closed-Form Initialization}:
+\begin{equation}
+\mathbf{e}_0(k) = \mathbf{h}_{\text{target}}^{(l)} - \frac{1}{|\mathcal{T}|}\sum_{t \in \mathcal{T}} \mathbf{h}^{(l)}_{p(t)},
+\end{equation}
+computed via forward passes over direct write templates $\mathcal{T}$ with zero backpropagation. When optional gradient refinement ($S \in \{0, 4, 8, 48\}$ AdamW steps) is applied to the active leaf tensor $\mathbf{e}(k)$, we minimize:
+\begin{multline}
+\mathcal{L} = \mathcal{L}_{\cos}(\mathbf{h}_{\text{post}}, \mathbf{h}_{\text{target}}) \\
++ 0.05\,\mathcal{L}_{\text{MSE}}(\mathbf{h}_{\text{post}}, \mathbf{h}_{\text{target}}) + 0.10\,\mathcal{L}_{\text{LM}},
+\end{multline}
+where $\mathcal{L}_{\cos} = 1 - \cos(\mathbf{h}_{\text{post}}, \mathbf{h}_{\text{target}})$ and $\mathcal{L}_{\text{LM}}$ is cross-entropy supervised over \emph{all} subword tokens of $B_{\text{new}}$. Multi-hop prompts and $C_{\text{new}}$ tokens are strictly excluded from the write phase.
+
+\section{Experimental Setup and Results}
+\label{sec:results}
+
+\subsection{Exp 1 \& Exp 2: Synthetic Associative Recall and Multi-Hop}
+Table~\ref{tab:exp12} and Figure~\ref{fig:synth} summarize our synthetic benchmarks on CPU (\texttt{torch.float32}, 2-layer Transformer, $d=64$, $4$ heads). In Exp~1 (\texttt{exp1\_synthetic\_poc.py}, $6.7\,\text{s}$), standard fine-tuning on 50 new facts collapses Old Accuracy from $100.0\%$ to $3.5\%$ ($+96.5\%$ forgetting), whereas Writable Engram preserves $100.0\%$ Old Accuracy ($1.00\%$ collision) with $30.0\%$ New Accuracy, exposing a \emph{Lazy Gate} effect when Phase~1 converges early before strongly utilizing the Engram path.
+
+In Exp~2 (\texttt{exp2\_synthetic\_multihop.py}, $12.6\,\text{s}$), masking entities as \texttt{<GENERIC\_ENTITY>} enforces strict memory--logic separation. Training only on 50 direct facts ($A_{\text{new}} \to B$), Writable Engram achieves $100.0\%$ Old Direct, $100.0\%$ Old Multi-Hop, $100.0\%$ New Direct, and $\mathbf{88.0\%}$ \textbf{Zero-Shot Multi-Hop} ($0.00\%$ collision), compared to $22.2\%$ / $16.8\%$ / $54.0\%$ / $6.0\%$ for standard online fine-tuning.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_synthetic.pdf}
+\caption{\textbf{Exp 2 synthetic multi-hop benchmark.} Standard online fine-tuning collapses old knowledge ($100.0\% \to 22.2\%$ direct, $16.8\%$ multi-hop) and achieves only $6.0\%$ zero-shot multi-hop. Writable Engram retains $100.0\%$ of old facts while achieving $88.0\%$ zero-shot multi-hop ($0.00\%$ collision).}
+\label{fig:synth}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Synthetic benchmarks on CPU (\texttt{torch.float32}).}
+\label{tab:exp12}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Method} & \textbf{Old Direct} & \textbf{Old Multi-Hop} & \textbf{New Direct} & \textbf{New 0-Shot Hop} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Exp 1: Associative Recall (200 Old, 50 New, 6.7s, 1.00\% collision)}} \\
+Base Model & 100.0\% & --- & 0.0\% & --- \\
+Standard Fine-Tune & 3.5\% & --- & 100.0\% & --- \\
+Writable Engram & \textbf{100.0\%} & --- & 30.0\% & --- \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Exp 2: Zero-Shot Multi-Hop (400 Old, 50 New, 12.6s, 0.00\% collision)}} \\
+Base Model & 100.0\% & 100.0\% & 2.0\% & 4.0\% \\
+Standard Fine-Tune & 22.2\% & 16.8\% & 54.0\% & 6.0\% \\
+Writable Engram & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{88.0\%} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Exp 3 \& Exp 4: Pretrained Qwen2.5-0.5B Ablation and 3B Scale-Up}
+Table~\ref{tab:exp34} and Figure~\ref{fig:mquake}(a) present the progression across frozen \texttt{Qwen2.5-0.5B} (CPU, \texttt{float32}) and \texttt{Qwen2.5-3B} (RTX~4070 Laptop GPU, \texttt{bfloat16}, $44.04\,\text{s}$ write across 5 synthetic agents: \texttt{Zorvax}, \texttt{Kelnor}, \texttt{Vexil}, \texttt{Tralon}, \texttt{Mirek}, each assigned a country $B$ and conflicting spoken language $L$). On \texttt{0.5B}, naive LM forcing at Layer~4 without clamping (v1) yields $5/5$ direct recall but $1/5$ multi-hop due to \emph{Bridge Leakage} (4/5 agents echo the country instead of the capital). Moving to Layer~1 with $0.6\times$ clamping (v2) causes \emph{Signal Collapse} ($1/5$ multi-hop). Adding Latent Alignment at Layer~3 with \texttt{entity::relation} keying (v3) achieves $5/5$ on conflicting language and $2/5$ multi-hop. Scaling to frozen \texttt{Qwen2.5-3B} at Layer~$12/36$ (Exp~4) resolves the capacity bottleneck, reaching $\mathbf{5/5}$ \textbf{(100\%) Zero-Shot Multi-Hop} and $\mathbf{5/5}$ \textbf{Old Retention} ($0.00\%$ collision).
+
+\begin{table*}[t]
+\centering
+\caption{Frozen Qwen2.5 ablation across 5 synthetic agents with conflicting language attributes (Exp 3 on 0.5B CPU; Exp 4 on 3B RTX 4070 \texttt{bfloat16}).}
+\label{tab:exp34}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Variant (Model / Layer)} & \textbf{Dir Seen} & \textbf{Dir Unseen} & \textbf{Conflict Lang} & \textbf{0-Shot Multi-Hop} & \textbf{Old Ret.} & \textbf{Time} \\
+\midrule
+Frozen Base (\texttt{0.5B}) & 0/5 & 0/5 & 0/5 & 0/5 & 4/5 & --- \\
+v1 (\texttt{0.5B}, L4, no clamp) & 5/5 & 5/5 & --- & 1/5 & 4/5 & 779.7s \\
+v2 (\texttt{0.5B}, L1, $0.6\times$ clamp) & 5/5 & 5/5 & --- & 1/5 & 4/5 & 241.0s \\
+v3 (\texttt{0.5B}, L3, Latent + \texttt{rel}) & 5/5 & 1/5 & \textbf{5/5} & 2/5 & 4/5 & 418.7s \\
+\midrule
+\textbf{Exp 4 (\texttt{3B}, L12/36, Latent + \texttt{rel})} & \textbf{5/5} & 3/5 & \textbf{5/5} & \textbf{5/5 (100\%)} & \textbf{5/5 (100\%)} & \textbf{44.04s} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_qwen_mquake.pdf}
+\caption{\textbf{Pretrained Qwen2.5 results.} (a)~Progression from frozen \texttt{0.5B} ($0/5 \to 2/5$) to frozen \texttt{3B} at Layer $12/36$ ($5/5$, $100\%$). (b)~Exp 5 primary RTX~4070 run on official MQuAKE-CF-3k ($N=50$ filtered base-known 2-hop subset + 20 locality controls): $96.0\%$ direct edit, $76.0\%$ CoT-free zero-shot multi-hop, and $100.0\%$ Hop-2 retention and locality.}
+\label{fig:mquake}
+\end{figure*}
+
+\subsection{Exp 5: Official MQuAKE-CF-3k Benchmark ($N=50$, Filtered Base-Known Subset)}
+We evaluate Writable Engram on 50 counterfactual 2-hop edits from MQuAKE-CF-3k~\cite{zhong2023mquake} (filtered from 156 scanned candidates so the frozen base model already knows Hop-2 $B_{\text{new}} \to C_{\text{new}}$) plus 20 unedited locality controls on frozen \texttt{Qwen2.5-3B} (RTX~4070 Laptop GPU, \texttt{bfloat16}, $l=12/36$) using explicit oracle \texttt{entity::relation} routing. Pure write time across all 50 facts is $246.0\,\text{s}$ ($4.92\,\text{s}$/fact); total end-to-end script wall-clock time is $495.24\,\text{s}$ (including model load, 156-item screening, writes, and full evaluation). As shown in Table~\ref{tab:exp5} and Figure~\ref{fig:mquake}(b), supervising all subword tokens of $B_{\text{new}}$ yields $\mathbf{48/50}$ \textbf{(96.0\%)} Direct Edited, $\mathbf{38/50}$ \textbf{(76.0\%)} \textbf{Zero-Shot Multi-Hop}, $\mathbf{50/50}$ \textbf{(100.0\%)} Hop-2 retention, and $\mathbf{20/20}$ \textbf{(100.0\%)} locality ($0.50\%$ collision). Across the 12 multi-hop failures, $4$ are \emph{Prior Override} and $8$ are \emph{Granularity / Bridge Drift}, with $0$ random hallucinations ($2/50$ direct drifts). Pilot cases 32 and 54 passed multi-hop despite surface direct drift, confirming latent concept alignment.
+
+\begin{table}[t]
+\centering
+\caption{Exp 5 Primary Run (RTX~4070, \texttt{bfloat16}): MQuAKE-CF-3k ($N=50$ filtered base-known 2-hop subset + 20 locality controls, oracle \texttt{entity::relation} routing, frozen \texttt{Qwen2.5-3B}, $l=12/36$).}
+\label{tab:exp5}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Score} \\
+\midrule
+Pre-Write Base Multi-Hop ($A \to C_{\text{new}}$) & 0/50 (0.0\%) \\
+Post-Write Direct Edited ($A \to B_{\text{new}}$) & 48/50 (96.0\%) \\
+\textbf{Post-Write Zero-Shot Multi-Hop ($A \to C_{\text{new}}$)} & \textbf{38/50 (76.0\%)} \\
+Hop-2 Retention ($B_{\text{new}} \to C_{\text{new}}$) & 50/50 (100.0\%) \\
+Unedited Locality Retention & 20/20 (100.0\%) \\
+Hash Collision Rate & 0.50\% \\
+Pure Write Time / Total Wall-Clock & 4.92s/fact (246s) / 495.24s \\
+Failures (Prior Override / Bridge Drift / Other) & 4 / 8 / 0 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Exp 6: Dynamic In-Place Overwriting ($B_1 \to B_2$) and Instant Deletion}
+On frozen \texttt{Qwen2.5-3B} (Colab T4 GPU, \texttt{bfloat16}, $l=12/36$), we write all 5 synthetic agents, then zero and overwrite only the \texttt{country} hash rows for 3 agents (\texttt{Zorvax}: France$\to$Japan, \texttt{Kelnor}: Japan$\to$Germany, \texttt{Vexil}: Italy$\to$Spain) while leaving \texttt{Tralon}, \texttt{Mirek}, and all \texttt{language} keys untouched, followed by an instant $O(1)$ \texttt{zero\_key} deletion of \texttt{Tralon::country}. As reported in Table~\ref{tab:exp6}, Writable Engram achieves $\mathbf{3/3}$ \textbf{(100\%)} on both overwritten direct and overwritten zero-shot multi-hop queries with $\mathbf{0/3}$ stale $C_1$ bleed, $\mathbf{3/3}$ untouched \texttt{language} retention, $\mathbf{2/2}$ untouched entity preservation, $\mathbf{5/5}$ world retention, and erases \texttt{Tralon::country} in $\mathbf{0.0861\,\text{ms}}$ while leaving \texttt{Tralon::language} (\texttt{Vietnamese}) intact ($0.00\%$ collision, $12.29\,\text{s}$/overwrite on T4).
+
+\begin{table}[t]
+\centering
+\caption{Exp 6: Dynamic overwrite ($B_1 \to B_2$) and $O(1)$ deletion on frozen \texttt{Qwen2.5-3B} (Colab T4, $l=12/36$).}
+\label{tab:exp6}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Score} \\
+\midrule
+Overwritten Direct ($A \to B_2$) & 3/3 (100.0\%) \\
+Overwritten Zero-Shot Multi-Hop ($A \to C_2$) & 3/3 (100.0\%) \\
+Stale $C_1$ Bleed & 0/3 (0.0\%) \\
+Same-Entity Untouched Attribute (\texttt{language}) & 3/3 (100.0\%) \\
+Untouched Entities (\texttt{Tralon}, \texttt{Mirek}) & 2/2 (100.0\%) \\
+Old World Knowledge Retention ($B \to C$) & 5/5 (100.0\%) \\
+Instant $O(1)$ Delete (\texttt{Tralon::country}) & Erased in 0.0861 ms (\texttt{lang} intact) \\
+Avg Overwrite Time / Hash Collision Rate & 12.29s / 0.00\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Exp 7 \& Exp 8: Closed-Form Init Speed--Accuracy Curve and Multi-Layer Injection}
+To test both write-latency reduction and Prior Override suppression on identical MQuAKE-CF splits ($N=50 + 20$ locality, Colab T4 \texttt{bfloat16}), we benchmark Closed-Form Initialization ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}^{(12)}$) across $S \in \{0, 4, 8\}$ refinement steps ($\text{lr}=0.10$) against 48-step random initialization, and compare single-layer $l=12$ against 3-layer distributed injection ($l \in \{10, 12, 14\}$, $24$ steps, $\tau=0.65$). Results are shown in Table~\ref{tab:cf_ml} and Figure~\ref{fig:cf_ml}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig6_closedform_multilayer.pdf}
+\caption{\textbf{Closed-Form Init curve and Multi-Layer failure shift (MQuAKE-CF $N=50$, Colab T4).} (a)~Zero-backprop closed-form initialization ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}$) immediately reaches $66.0\%$ zero-shot multi-hop ($23.8\times$ faster); 8 refinement steps peak at $88.0\%$ ($4.8\times$ faster, $+8.0\,\text{pp}$ over 48-step), revealing a direct-recall vs.\ latent-composition trade-off. (b)~Multi-layer injection (\texttt{L10+12+14}) eliminates Prior Override ($3 \to 0$) but shifts failures to Bridge Drift ($7 \to 12$).}
+\label{fig:cf_ml}
+\end{figure*}
+
+Two mechanistic findings emerge:
+\begin{enumerate}
+\item \textbf{Zero-Backprop Composition \& Surface-vs-Latent Trade-Off:} Closed-Form 0-Step requires zero gradient steps ($0.520\,\text{s}$/fact, $\mathbf{23.8\times}$ faster than 48-step) yet immediately unlocks $\mathbf{66.0\%}$ ($33/50$) zero-shot multi-hop accuracy, directly confirming linear steerability of Layer-12 concept geometry. Adding just 8 refinement steps ($2.552\,\text{s}$/fact, $\mathbf{4.8\times}$ faster) pushes zero-shot multi-hop to $\mathbf{88.0\%}$ ($44/50$, $+8.0\,\text{pp}$ above 48-step) while reducing Prior Override to $1/50$. Extending optimization to 48 steps raises Direct Edited recall ($78.0\% \to 96.0\%$) but pulls multi-hop down ($88.0\% \to 80.0\%$) because extended $\mathcal{L}_{\text{LM}}$ supervision over-aligns $\mathbf{e}$ toward surface output logits.
+\item \textbf{Multi-Layer Prior Suppression vs.\ Bridge Drift:} Distributing injection across layers $\{10, 12, 14\}$ ($6.78\,\text{s}$/fact) \textbf{completely eliminates Prior Override} ($3 \to 0$) while maintaining $96.0\%$ Direct Edited accuracy. However, injecting again at deeper Layer~14 encroaches on the downstream Hop-2 circuit, increasing Granularity/Bridge Drift ($7 \to 12$) and yielding $76.0\%$ net multi-hop. Single-layer $l=12$ with \texttt{CF+8-st} therefore remains the strongest overall operating point.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Exp 7 \& Exp 8 (Colab T4, \texttt{bfloat16}): Closed-Form Init curve and Multi-Layer injection on MQuAKE-CF ($N=50$, all variants maintain $100.0\%$ Hop-2 retention and locality).}
+\label{tab:cf_ml}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Config (Layers)} & \textbf{Write/Fact} & \textbf{Speedup} & \textbf{Direct} & \textbf{0-Shot MH} & \textbf{PO / Drift} \\
+\midrule
+CF 0-Step (L12) & 0.520s & 23.8$\times$ & 24.0\% & 66.0\% & 9 / 8 \\
+CF + 4-Step (L12) & 1.538s & 8.0$\times$ & 66.0\% & 86.0\% & 1 / 6 \\
+\textbf{CF + 8-Step (L12)} & \textbf{2.552s} & \textbf{4.8$\times$} & 78.0\% & \textbf{88.0\%} & \textbf{1 / 5} \\
+Rand + 48-Step (L12) & 12.360s & 1.0$\times$ & \textbf{96.0\%} & 80.0\% & 3 / 7 \\
+\midrule
+Multi-Layer (L10+12+14, 24-st) & 6.780s & 1.8$\times$ & \textbf{96.0\%} & 76.0\% & \textbf{0} / 12 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Exp 9: Head-to-Head Baselines (RAG vs.\ LoRA vs.\ Writable Engram)}
+To ground system trade-offs in direct measurements, we compare Writable Engram head-to-head against four baselines on the exact same 50 MQuAKE-CF edits and 20 locality controls (Colab T4, \texttt{bfloat16}, greedy decoding): (1)~\emph{Frozen Base LLM}; (2)~\emph{In-Context RAG-1 (Oracle)}, prepending the single relevant updated fact; (3)~\emph{In-Context RAG-50}, prepending all 50 updated facts as a context block; and (4)~\emph{Online LoRA} ($r=8$, $\alpha=16$, \texttt{q\_proj}/\texttt{v\_proj}, 10 epochs on the identical $50\times 2$ direct pairs, strictly excluding multi-hop targets). Results appear in Table~\ref{tab:head2head} and Figure~\ref{fig:head2head}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig7_head2head_baselines.pdf}
+\caption{\textbf{Head-to-head baseline comparison on MQuAKE-CF ($N=50$ + 20 locality, Colab T4).} (a)~Writable Engram (\texttt{CF+8-st}) outperforms oracle In-Context RAG-1 ($88.0\%$ vs.\ $64.0\%$), RAG-50 ($24.0\%$), and Online LoRA ($14.0\%$) on zero-shot multi-hop while preserving $100.0\%$ locality. (b)~Writable Engram adds zero prompt tokens ($18.7$ tok) and matches frozen-base latency ($295\,\text{ms}$ vs.\ $1988\,\text{ms}$ for RAG-50). *Online LoRA latency reflects unmerged PEFT adapter layers.}
+\label{fig:head2head}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Exp 9: Head-to-head baseline comparison on identical MQuAKE-CF ($N=50$ filtered base-known 2-hop subset + 20 locality controls, \texttt{Qwen2.5-3B}, Colab T4 \texttt{bfloat16}). Online LoRA was evaluated with unmerged PEFT adapter layers; merging eliminates its inference latency overhead but does not alter its $14.0\%$ multi-hop or $25.0\%$ locality.}
+\label{tab:head2head}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Method} & \textbf{Direct} & \textbf{0-Shot MH} & \textbf{Hop-2 Ret.} & \textbf{Locality} & \textbf{Prompt Toks} & \textbf{Latency (ms)} & \textbf{Adapt Time (s)} \\
+\midrule
+Frozen Base LLM & 2.0\% & 0.0\% & 100.0\% & 100.0\% & 18.7 & 321.3 & 0.00 \\
+In-Context RAG-1 (Oracle 1-Fact) & 92.0\% & 64.0\% & 100.0\% & 100.0\% & 33.6 & 431.3 & 0.00 \\
+In-Context RAG-50 (All 50 Facts) & \textbf{98.0\%} & 24.0\% & 82.0\% & 65.0\% & 668.7 & 1987.8 & 0.00 \\
+Online LoRA ($r=8$, 10 epochs)* & \textbf{98.0\%} & 14.0\% & 38.0\% & 25.0\% & 18.7 & 912.7* & 311.92 \\
+\midrule
+Writable Engram (L12, CF 0-Step) & 24.0\% & 66.0\% & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{18.7} & 299.4 & \textbf{25.99} \\
+\textbf{Writable Engram (L12, CF+8-Step)} & 78.0\% & \textbf{88.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{18.7} & \textbf{294.5} & 127.60 \\
+Writable Engram (L12, 48-Step) & 96.0\% & 80.0\% & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{18.7} & 334.5 & 618.02 \\
+Writable Engram (L10+12+14, 24-Step) & 96.0\% & 76.0\% & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{18.7} & 323.7 & 338.76 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+Key empirical contrasts:
+\begin{itemize}
+\item \textbf{Versus Oracle In-Context RAG-1:} \texttt{CF+8-st} exceeds \texttt{RAG-1} by $+24.0\,\text{pp}$ on zero-shot multi-hop ($88.0\%$ vs.\ $64.0\%$) using $44\%$ fewer prompt tokens ($18.7$ vs.\ $33.6$) and $32\%$ lower inference latency ($294.5\,\text{ms}$ vs.\ $431.3\,\text{ms}$). Even zero-backprop \texttt{CF 0-st} ($66.0\%$) edges out \texttt{RAG-1} ($64.0\%$).
+\item \textbf{Versus In-Context RAG-50:} Stuffing 50 facts into context achieves $98.0\%$ direct recall but inflates prompts $35.8\times$ ($668.7$ tokens), increases decode latency $6.7\times$ ($1987.8\,\text{ms}$), and suffers severe distractor interference: multi-hop drops to $24.0\%$, Hop-2 retention to $82.0\%$, and locality to $65.0\%$.
+\item \textbf{Versus Online LoRA:} LoRA memorizes the 50 direct edits ($98.0\%$) in $311.92\,\text{s}$ ($2.4\times$ slower than \texttt{CF+8-st}'s $127.60\,\text{s}$), but collapses to $14.0\%$ multi-hop while severely degrading Hop-2 retention ($38.0\%$) and locality ($25.0\%$).
+\end{itemize}
+
+\subsection{Mechanistic Ablation and Non-Oracle Routing Studies}
+To provide \emph{mechanistic ablation evidence} for each component (evaluated on the $N=5$ synthetic diagnostic suite rather than as a large-$N$ statistical benchmark), we run a 5-variant ablation on \texttt{Qwen2.5-3B} (Table~\ref{tab:ablation}) alongside non-oracle routing evaluations on MQuAKE-CF ($N=50$, Table~\ref{tab:autorouter}), summarized in Figure~\ref{fig:ablation_router}. Removing \texttt{entity::relation} keying collapses direct country accuracy to $0/5$ due to \emph{Entity Overwriting}; removing Latent Alignment preserves $5/5$ direct recall but drops multi-hop from $5/5$ to $2/5$; removing $\mathcal{L}_{\text{LM}}$ drops direct country recall to $1/5$; and injecting a norm-matched random vector yields $0/5$ across all axes.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig5_ablation_router.pdf}
+\caption{\textbf{Mechanistic ablation ($N=5$) and Auto-Router evaluation ($N=50$) on frozen \texttt{Qwen2.5-3B} (Colab T4, Layer 12/36).} (a)~5-variant mechanistic ablation isolating relation keying, latent alignment, and $\mathcal{L}_{\text{LM}}$. (b)~2-stage Auto-Router breakdown on MQuAKE-CF ($N=50$, Colab~T4 session): entity extraction ($96.0\%$) is near-ceiling, while 37-way Wikidata \texttt{P-code} classification ($58.0\%$ zero-shot LLM; $60.0\%$ Hop-1 clause + \texttt{bge-small}) accounts for the gap to the T4 oracle ($80.0\%$).}
+\label{fig:ablation_router}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Mechanistic 5-variant ablation on frozen \texttt{Qwen2.5-3B} ($N=5$ diagnostic suite, Colab T4, $l=12/36$).}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Variant} & \textbf{Dir Country} & \textbf{Conflict Lang} & \textbf{0-Shot MH} & \textbf{Time} \\
+\midrule
+\textbf{Full (Ours)} & \textbf{5/5} & \textbf{5/5} & \textbf{5/5} & 133.7s \\
+No Relation Keying & 0/5 & 5/5 & 0/5 & 134.1s \\
+No Latent Alignment & 5/5 & 5/5 & 2/5 & 133.4s \\
+No LM Loss & 1/5 & 3/5 & 3/5 & 96.8s \\
+Random Vector & 0/5 & 0/5 & 0/5 & 10.1s \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Hardware Session Reconciliation and Auto-Router Results.}
+All Auto-Router and v3.0 runs (Tables~\ref{tab:cf_ml}--\ref{tab:autorouter}) were executed on Google Colab Tesla~T4 (\texttt{bfloat16}) rather than the local RTX~4070 used in Table~\ref{tab:exp5}; CUDA kernel accumulation differences across the 48-step optimization account for the 2-case shift in 48-step oracle multi-hop ($38/50 = 76.0\%$ RTX~4070 vs.\ $40/50 = 80.0\%$ Colab~T4). On the T4 run, frozen \texttt{Qwen2.5-3B} extracts the subject entity in $48/50$ ($96.0\%$) cases. Naive full-question \texttt{bge-small-en-v1.5} matching reaches $19/50$ ($38.0\%$) relation accuracy; zero-shot LLM \texttt{P-code} selection reaches $29/50$ ($58.0\%$) and $23/50$ ($46.0\%$) end-to-end multi-hop; and isolating the Hop-1 clause before \texttt{bge-small-en-v1.5} matching yields $30/50$ ($60.0\%$) relation accuracy and $24/50$ ($48.0\%$) end-to-end multi-hop ($24/30 = 80.0\%$ conditional on exact key match).
+
+\paragraph{Residual-Space Contextual Routing (Diagnostic Negative/Mixed Result).}
+We also tested eliminating external embedders by matching the Layer-12 residual context signature $\operatorname{norm}(\mathbf{h}^{(12)}_{\text{last}} - \mathbf{h}^{(12)}_{\text{entity}})$ directly against stored write signatures. On within-entity multi-attribute disambiguation (5 synthetic agents, \texttt{country} vs.\ \texttt{language}), both \texttt{delta} and \texttt{last} signatures achieve $15/15$ ($100.0\%$) routing accuracy, including $5/5$ on unseen multi-hop phrasing. However, on open 36-way entity-disjoint MQuAKE prototypes (Table~\ref{tab:autorouter}), raw Layer-12 signatures reach only $12/50$ ($24.0\%$) routing accuracy ($14.0\%\text{--}20.0\%$ E2E MH) because multi-hop prompts pull the final token's hidden state toward the outer Hop-2 clause. (On a per-entity 3-way slot test comparing an entity's own write templates against 2 global distractors, \texttt{delta} reaches $50/50$ while \texttt{last} fails at $0/50$ due to cloze-vs-\texttt{Q:/A:} format mismatch.) Thus, residual-space routing works reliably for small per-entity attribute disambiguation, whereas open-vocabulary multi-hop routing still benefits from explicit Hop-1 clause isolation.
+
+\begin{table}[t]
+\centering
+\caption{Non-Oracle Routing Study (Colab~T4, \texttt{bfloat16}) on MQuAKE-CF ($N=50$, $0.50\%$ collision; Stage 1A entity extraction $= 48/50$, $96.0\%$).}
+\label{tab:autorouter}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Router Variant (Open 36--37 Relations)} & \textbf{Rel. Acc} & \textbf{Exact Key} & \textbf{0-Shot MH} \\
+\midrule
+Residual-Space Prototypes (\texttt{L12 delta}, no ext.) & 12/50 (24.0\%) & --- & 7/50 (14.0\%) \\
+Residual-Space Prototypes (\texttt{L12 last}, no ext.) & 12/50 (24.0\%) & --- & 10/50 (20.0\%) \\
+Full-Question \texttt{bge-small-en-v1.5} & 19/50 (38.0\%) & 18/50 (36.0\%) & 14/50 (28.0\%) \\
+Zero-Shot LLM \texttt{P-code} Menu & 29/50 (58.0\%) & 28/50 (56.0\%) & 23/50 (46.0\%) \\
+\textbf{Hop-1 Clause + \texttt{bge-small-en-v1.5}} & \textbf{30/50 (60.0\%)} & \textbf{30/50 (60.0\%)} & \textbf{24/50 (48.0\%)} \\
+\midrule
+Oracle Upper-Bound (Colab T4, 48-step) & 50/50 (100\%) & 50/50 (100\%) & 40/50 (80.0\%) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Mechanism Analysis}
+\label{sec:analysis}
+Our experiments isolate five governing mechanisms behind zero-shot composition in frozen Transformers:
+\begin{enumerate}
+\item \textbf{Linear Steerability via Closed-Form Alignment:} Achieving $66.0\%$ zero-shot multi-hop with zero backpropagation ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}^{(12)}$) demonstrates that intermediate residual states represent concepts in an approximately linear subspace compatible with downstream pretrained $B \to C$ circuits.
+\item \textbf{Surface-Recall vs.\ Latent-Composition Trade-Off:} Optimizing only $\mathcal{L}_{\text{LM}}$ causes \emph{Bridge Leakage}, while running 48 steps of composite loss raises surface Direct recall ($78\% \to 96\%$) at the expense of multi-hop ($88\% \to 80\%$). Short refinement ($4\text{--}8$ steps) from $\mathbf{e}_0$ preserves manifold proximity while suppressing Prior Override ($9 \to 1$).
+\item \textbf{Position-0 Attention-Sink Outlier:} Single-token prompts hit Qwen2.5's position-0 attention-sink spike ($\|\mathbf{h}^{(12)}_0\|_2 \approx 3720.07$), corrupting MSE gradients; context extraction at $p>0$ restores normal geometry ($38.02\text{--}41.79$).
+\item \textbf{Injection Depth \& Multi-Layer Trade-Off:} Injecting too early (Layer~1 in \texttt{0.5B}) causes \emph{Signal Collapse}; injecting too late (Layer~4 in \texttt{0.5B} or adding Layer~14 in \texttt{3B}) suppresses Prior Override ($3 \to 0$) but encroaches on Hop-2 computation, elevating Bridge Drift ($7 \to 12$). One-third depth ($l = L/3$, Layer~12/36) provides the optimal balance.
+\item \textbf{Model Capacity Threshold:} Moving from \texttt{0.5B} ($2/5$) to \texttt{3B} ($5/5$) confirms that Writable Engram activates---rather than invents---existing parametric reasoning circuits; multi-hop reliability scales with the frozen backbone's pretrained $B \to C$ strength.
+\end{enumerate}
+
+\section{System Trade-Offs and Limitations}
+\label{sec:limitations}
+
+Our head-to-head results (Table~\ref{tab:head2head}) and dynamic overwrite measurements (Table~\ref{tab:exp6}) establish concrete system trade-offs directly supported by experiment, alongside clear methodological boundaries:
+
+\begin{itemize}
+\item \textbf{Measured RAG and LoRA Trade-Offs:} Unlike \texttt{RAG-50} (which incurs a $35.8\times$ token increase, $6.7\times$ latency penalty, and $65.0\%$ locality degradation on 50 facts) and \texttt{Online LoRA} (which suffers $25.0\%$ locality forgetting and $14.0\%$ multi-hop), Writable Engram maintains constant prompt length ($18.7$ tokens), base-matching decode latency ($294.5\,\text{ms}$), $100.0\%$ locality, $33.55\,\text{MB}$ RAM footprint, and $0.0861\,\text{ms}$ model-side entry erasure. However, \texttt{RAG-1} requires zero write latency ($0\,\text{s}$) and achieves higher direct surface recall ($92.0\%$) than \texttt{CF+8-st} ($78.0\%$), making Writable Engram complementary to---rather than a universal replacement for---retrieval pipelines.
+\item \textbf{Evaluation Scope and Model Family:} Exp~5 and Exp~7--9 evaluate a filtered, base-known 2-hop subset of MQuAKE-CF ($N=50$) on a single model family (\texttt{Qwen2.5}). Larger unfiltered benchmarks ($N=500\text{--}1000$), 3-hop/4-hop chains, multi-attribute queries within a single prompt, and cross-family validation (e.g., Llama, Mistral, Gemma architectures) remain essential future work.
+\item \textbf{Non-Oracle Routing Bottleneck:} While entity extraction reaches $96.0\%$, open 37-way relation classification caps end-to-end auto-routed multi-hop at $48.0\%$ (Hop-1 clause + \texttt{bge-small}) and $20.0\%$ (raw Layer-12 residual prototypes). Bridging the gap from $48.0\%$ to the $80.0\%\text{--}88.0\%$ oracle ceiling requires dedicated relation-span parsers or learned paraphrase-invariant semantic hashing.
+\item \textbf{High-Density Table Occupancy \& Amortized Writes:} Our experiments operate at low table occupancy ($0.00\%\text{--}0.50\%$ hash collision). Scaling to $50\text{--}80\%$ bucket occupancy requires quantifying collision-induced behavioral drift, and replacing $0.5\text{--}2.5\,\text{s}$ per-fact writes with an amortized encoder remains an open engineering direction.
+\end{itemize}
+
+\section{Conclusion}
+Writable Engram demonstrates that decoupling factual memory into an external, RAM-resident hash table (expected $O(1)$ average-case lookup, $33.55\,\text{MB}$) enables $100\%$ frozen, unmodified Transformers to activate their existing reasoning circuits over newly written facts zero-shot. With closed-form residual initialization ($\mathbf{e}_0 = \mathbf{h}_{\text{target}} - \bar{\mathbf{h}}_{\text{entity}}$), a frozen \texttt{Qwen2.5-3B} model achieves $66.0\%$ CoT-free zero-shot multi-hop accuracy with zero backpropagation and peaks at $88.0\%$ ($44/50$) with 8 local refinement steps ($4.8\times$ faster than 48-step random init), outperforming oracle In-Context RAG-1 ($64.0\%$), In-Context RAG-50 ($24.0\%$), and Online LoRA ($14.0\%$) while preserving $100.0\%$ Hop-2 retention, $100.0\%$ locality, $0.0\%$ parametric forgetting on frozen weights, and $0.0861\,\text{ms}$ model-side deletion.
+
+\begin{thebibliography}{9}
+\bibitem{cheng2026engram} DeepSeek-AI. \emph{Conditional Memory via Scalable Lookup: Engram}. Jan 2026.
+\bibitem{engramedit2026} EngramEdit Authors. \emph{EngramEdit: Conditional Memory Editing in Pretrained Transformers}. arXiv:2610.10533, Oct 2026.
+\bibitem{zhong2023mquake} Z.~Zhong et al. \emph{MQuAKE: Assessing Knowledge Editing in Language Models via Multi-Hop Questions}. EMNLP, 2023.
+\bibitem{meng2022rome} K.~Meng et al. \emph{Locating and Editing Factual Associations in GPT (ROME)}. NeurIPS, 2022.
+\bibitem{meng2023memit} K.~Meng et al. \emph{Mass-Editing Memory in a Transformer (MEMIT)}. ICLR, 2023.
+\bibitem{hartvigsen2023grace} T.~Hartvigsen et al. \emph{Aging with GRACE: Lifelong Model Editing with Discrete Key-Value Adaptors}. NeurIPS, 2023.
+\bibitem{behrouz2024titans} A.~Behrouz et al. \emph{Titans: Learning to Memorize at Test Time}. arXiv:2501.00663, 2024.
+\bibitem{qwen25} Qwen Team. \emph{Qwen2.5 Technical Report}. 2024.
+\end{thebibliography}
+
+\clearpage
+\onecolumn
+\appendix
+\section{Reproducibility and Hyperparameter Summary}
+Table~\ref{tab:hparams} documents the exact configurations used across Experiments~1--9 in the companion repository. All experiments use fixed random seed $42$ and zero backbone gradient updates during Writable Engram writes.
+
+\begin{table}[h!]
+\centering
+\caption{Hyperparameter and hardware configuration across Experiments 1--9.}
+\label{tab:hparams}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Exp} & \textbf{Model / Script} & \textbf{Hardware / Dtype} & \textbf{Hook Layer} & \textbf{Heads $\times$ Buckets} & \textbf{Steps / LR} & \textbf{Objective / Init} \\
+\midrule
+1 & Tiny 2L (\texttt{exp1\_synthetic\_poc.py}) & CPU / \texttt{fp32} & Input (pos 2) & $4 \times 4096$ & 30 / 0.08 & CE (Random init) \\
+2 & Tiny 2L (\texttt{exp2\_synthetic\_multihop.py}) & CPU / \texttt{fp32} & Input (pos 1) & $4 \times 8192$ & 80 / 0.10 & CE Direct only \\
+3 (v1) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v1}) & CPU / \texttt{fp32} & Layer 4/24 & $4 \times 8192$ & 80 / 0.05 & CE (No clamp) \\
+3 (v2) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v2}) & CPU / \texttt{fp32} & Layer 1/24 & $4 \times 8192$ & 25 (ES) / 0.03 & CE + $0.6\times$ clamp \\
+3 (v3) & \texttt{Qwen2.5-0.5B} (\texttt{exp3\_qwen\_v3}) & CPU / \texttt{fp32} & Layer 3/24 & $4 \times 8192$ & 40 / 0.05 & $\cos + 0.05\text{MSE} + 0.15\text{LM}$ \\
+4 & \texttt{Qwen2.5-3B} (\texttt{exp4\_qwen3b\_v3\_sanity}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ \\
+5 & \texttt{Qwen2.5-3B} (\texttt{exp5\_qwen3b\_mquake}) & RTX 4070 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & $\cos + 0.05\text{MSE} + 0.10\text{LM}$ (all tok) \\
+6 & \texttt{Qwen2.5-3B} (\texttt{colab\_v2\_experiments.ipynb}) & Colab T4 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 48 / 0.25 & Dynamic Overwrite + Delete \\
+7 & \texttt{Qwen2.5-3B} (\texttt{colab\_v3\_breakthroughs.ipynb}) & Colab T4 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & 0, 4, 8 / 0.10 & Closed-Form $\mathbf{e}_0 = \mathbf{h}_{\text{tgt}} - \bar{\mathbf{h}}_{\text{ent}}$ \\
+8 & \texttt{Qwen2.5-3B} (\texttt{colab\_v3\_breakthroughs.ipynb}) & Colab T4 / \texttt{bf16} & Layers 10,12,14 & $4 \times 4096$ & 24 / 0.12 & Multi-Layer ($0.65\times$ clamp, $0.5\mathbf{e}_0$) \\
+9 & \texttt{Qwen2.5-3B} (\texttt{colab\_v3\_breakthroughs.ipynb}) & Colab T4 / \texttt{bf16} & Layer 12/36 & $4 \times 4096$ & --- & Base, RAG-1, RAG-50, LoRA ($r=8$, 10 ep) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\vspace{1.5em}
+\noindent\rule{\textwidth}{0.4pt}\\[0.4em]
+{\small\noindent\textbf{Author:} Shamil Shamiyev}
+
+\end{document}

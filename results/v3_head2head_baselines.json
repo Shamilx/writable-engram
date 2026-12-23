@@ -1,0 +1,90 @@
+[
+  {
+    "method": "Frozen Base LLM",
+    "direct_pct": 2.0,
+    "multihop_pct": 0.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 321.3,
+    "adapt_time_sec": 0.0,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "In-Context RAG-1 (Oracle)",
+    "direct_pct": 92.0,
+    "multihop_pct": 64.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 33.6,
+    "avg_latency_ms": 431.3,
+    "adapt_time_sec": 0.0,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "In-Context RAG-50 (All Facts)",
+    "direct_pct": 98.0,
+    "multihop_pct": 24.0,
+    "hop2_pct": 82.0,
+    "locality_pct": 65.0,
+    "avg_prompt_tokens": 668.7,
+    "avg_latency_ms": 1987.8,
+    "adapt_time_sec": 0.0,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "Online LoRA (r=8, 10 ep)",
+    "direct_pct": 98.0,
+    "multihop_pct": 14.0,
+    "hop2_pct": 38.0,
+    "locality_pct": 25.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 912.7,
+    "adapt_time_sec": 311.92,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "Writable Engram (L12, CF 0-st)",
+    "direct_pct": 24.0,
+    "multihop_pct": 66.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 299.4,
+    "adapt_time_sec": 25.99,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "Writable Engram (L12, CF+8-st)",
+    "direct_pct": 78.0,
+    "multihop_pct": 88.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 294.5,
+    "adapt_time_sec": 127.60,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "Writable Engram (L12, 48-st)",
+    "direct_pct": 96.0,
+    "multihop_pct": 80.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 334.5,
+    "adapt_time_sec": 618.02,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "method": "Writable Engram (L10+12+14)",
+    "direct_pct": 96.0,
+    "multihop_pct": 76.0,
+    "hop2_pct": 100.0,
+    "locality_pct": 100.0,
+    "avg_prompt_tokens": 18.7,
+    "avg_latency_ms": 323.7,
+    "adapt_time_sec": 338.76,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  }
+]

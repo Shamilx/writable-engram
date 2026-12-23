@@ -1,0 +1,30 @@
+{
+  "hardware": "Colab Tesla T4 (torch.bfloat16)",
+  "dataset": "MQuAKE-CF-3k (N=50 filtered base-known 2-hop + 20 locality)",
+  "single_layer_l12_48step": {
+    "layers": [12],
+    "steps": 48,
+    "norm_ratio": 1.0,
+    "avg_write_sec": 12.360,
+    "direct_pct": 96.0,
+    "multihop_pct": 80.0,
+    "failure_breakdown": {
+      "Prior Override": 3,
+      "Granularity/Bridge Drift": 7,
+      "Other": 0
+    }
+  },
+  "multi_layer_l10_12_14_24step": {
+    "layers": [10, 12, 14],
+    "steps": 24,
+    "norm_ratio": 0.65,
+    "avg_write_sec": 6.78,
+    "direct_pct": 96.0,
+    "multihop_pct": 76.0,
+    "failure_breakdown": {
+      "Prior Override": 0,
+      "Granularity/Bridge Drift": 12,
+      "Other": 0
+    }
+  }
+}

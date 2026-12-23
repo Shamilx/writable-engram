@@ -1,0 +1,82 @@
+[
+  {
+    "config": "Closed-Form 0-Step",
+    "steps": 0,
+    "use_closed_form": true,
+    "avg_write_sec": 0.520,
+    "speedup_vs_48": 23.8,
+    "direct_passed": 12,
+    "direct_pct": 24.0,
+    "multihop_passed": 33,
+    "multihop_pct": 66.0,
+    "locality_passed": 20,
+    "locality_pct": 100.0,
+    "failure_breakdown": {
+      "Prior Override": 9,
+      "Granularity/Bridge Drift": 8,
+      "Other": 0
+    },
+    "wall_sec": 141.4,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "config": "Closed-Form + 4-Step",
+    "steps": 4,
+    "use_closed_form": true,
+    "avg_write_sec": 1.538,
+    "speedup_vs_48": 8.0,
+    "direct_passed": 33,
+    "direct_pct": 66.0,
+    "multihop_passed": 43,
+    "multihop_pct": 86.0,
+    "locality_passed": 20,
+    "locality_pct": 100.0,
+    "failure_breakdown": {
+      "Prior Override": 1,
+      "Granularity/Bridge Drift": 6,
+      "Other": 0
+    },
+    "wall_sec": 192.3,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "config": "Closed-Form + 8-Step",
+    "steps": 8,
+    "use_closed_form": true,
+    "avg_write_sec": 2.552,
+    "speedup_vs_48": 4.8,
+    "direct_passed": 39,
+    "direct_pct": 78.0,
+    "multihop_passed": 44,
+    "multihop_pct": 88.0,
+    "locality_passed": 20,
+    "locality_pct": 100.0,
+    "failure_breakdown": {
+      "Prior Override": 1,
+      "Granularity/Bridge Drift": 5,
+      "Other": 0
+    },
+    "wall_sec": 243.3,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  },
+  {
+    "config": "Random Init + 48-Step",
+    "steps": 48,
+    "use_closed_form": false,
+    "avg_write_sec": 12.360,
+    "speedup_vs_48": 1.0,
+    "direct_passed": 48,
+    "direct_pct": 96.0,
+    "multihop_passed": 40,
+    "multihop_pct": 80.0,
+    "locality_passed": 20,
+    "locality_pct": 100.0,
+    "failure_breakdown": {
+      "Prior Override": 3,
+      "Granularity/Bridge Drift": 7,
+      "Other": 0
+    },
+    "wall_sec": 735.3,
+    "hardware": "Colab Tesla T4 (torch.bfloat16)"
+  }
+]
